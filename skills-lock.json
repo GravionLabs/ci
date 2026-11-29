@@ -10,31 +10,31 @@
     },
     "setup-oxc-husky": {
       "source": "GravionLabs/skills",
-      "commit": "c0325be2338d69e7a26d293012918aa1a9c0e213",
+      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314",
       "sourceType": "github",
       "skillPath": "skills/ts/setup-oxc-husky/SKILL.md",
-      "computedHash": "9a66692a27d91abb8e4abc7483ead85542732eac72139665439cebfc474a7cfc"
+      "computedHash": "17f51a3e6fab68e4a65f4b643d3d1ed1d938bbbaad19b701248832772bc1f17e"
     },
     "ts-create-project": {
       "source": "GravionLabs/skills",
       "sourceType": "github",
       "skillPath": "skills/ts/ts-create-project/SKILL.md",
-      "computedHash": "b28c6a76a8448d9f765b2fcfc4053b3e4d8d6c2881a7591442c3bc09ea0b6aef",
-      "commit": "474afe4b24896933bd05fa4aad3df6103356b9ac"
+      "computedHash": "75164118b8217840b6c79c3006b77a59936ad06ee6d8f2831f19641d4d4088fd",
+      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314"
     },
     "ts-implementation": {
       "source": "GravionLabs/skills",
       "sourceType": "github",
       "skillPath": "skills/ts/ts-implementation/SKILL.md",
-      "computedHash": "71de1dabc2518e15a7f0115c803b2f4ce5215db07b1a89da1d729dea8bab184f",
-      "commit": "474afe4b24896933bd05fa4aad3df6103356b9ac"
+      "computedHash": "b8d425a42458e756bf9a7213c8a25510ac965fbebcd1555b2359f51e456d413d",
+      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314"
     },
     "ts-mcp-server-generator": {
       "source": "GravionLabs/skills",
       "sourceType": "github",
       "skillPath": "skills/ts/ts-mcp-server-generator/SKILL.md",
-      "computedHash": "7cd708f415d5fe82de30370f8103cee7c6d266b2a116ef43df957a1cc7f7c307",
-      "commit": "474afe4b24896933bd05fa4aad3df6103356b9ac"
+      "computedHash": "742317d452352ea48c82914768ce6e0e6e69745e628e09b70996f93ae707e690",
+      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314"
     },
     "ts-pnpm-workflow": {
       "source": "GravionLabs/skills",
