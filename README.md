@@ -2057,7 +2057,7 @@ pwsh scripts/Set-RepoSecurity.ps1 -All -ImmutableReleases ci,skills,helix -Apply
 
 - Work goes through PRs into the rolling `release/next` branch (CI checks run on those PRs). Hotfixes are the exception: `fix/<nr>-<slug>` from `main`, merged directly into `main`, then merge `main` back into `release/next`.
 - `GitVersion.yml` sets only `branches: release: { regex: ^release/next$ }` (no `increment`): the version follows the Conventional Commits, on `release/next` and on `main` alike. `release/next` carries a pre-release version (GitVersion's default label, observed as `1.1.0-beta.1`, not configured here).
-- Merging `release/next` into `main` releases the next version; the `release` job of `ci.yml` tags it (`v<x.y.z>`), publishes it and moves the major tag `v<major>` to it (`versioning/move-major-tag`). Callers use `@v1` (repositories with signing secrets pin the SHA of a release tag, see "Pinning to a Specific Version"), never `@main`. `v1` is protected by the ruleset `major tags`: only the CI app moves it, so the release job needs `CI_APP_ID` and `CI_APP_PRIVATE_KEY`.
+- Merging `release/next` into `main` releases the next version; the `release` job of `ci.yml` tags it (`v<x.y.z>`), publishes it and moves the major tag `v<major>` to it (`versioning/move-major-tag`). Every caller uses `@v1` (see "Pinning to a Specific Version"), never `@main` or a commit SHA. `v1` is protected by the ruleset `major tags`: only the CI app moves it, so the release job needs `CI_APP_ID` and `CI_APP_PRIVATE_KEY`.
 - **Self-references follow the major tag.** Every `uses: GravionLabs/ci/...` inside this repository (reusable workflows, composite actions) is `@v<major>` of the next release, so a caller on `@v1` runs the actions of the same line. `tests/self-references.test.sh` fails on `@main`, a SHA or another major; a breaking change (`feat!:`) raises them to `@v2` in the same pull request. A caller pinned to an exact `@v1.x.y` still gets the nested actions of `@v1`.
 - **The bump comes from Conventional Commits.** `ci.yml` runs `determine-version` with `conventional-commits: 'true'`: a `feat:` commit (squashed PR title) on `release/next` makes the merge into `main` a minor, `<type>!:` or a `BREAKING CHANGE:` footer a major, everything else a patch. No `+semver: minor` footer is needed; `+semver:` stays as an escape hatch. Without the rules a plain `--no-ff` merge is only a patch (GitVersion ignores the branch rule on `main`); `tests/determine-version.test.sh` asserts that, `tests/conventional-commits.test.sh` the Conventional Commit cases.
 - Patch releases come only from hotfixes merged directly into `main` (for example `1.1.1`).
@@ -2077,8 +2077,8 @@ SHA without the full version comment. Renovate raises SHA and comment together (
 ## Renovate Preset
 
 `default.json` is the shared Renovate preset: `extends: ['config:recommended', 'github>GravionLabs/ci']`. It holds a
-release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`), pins action digests and exempts
-security fixes and `GravionLabs/ci` itself from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
+release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`), pins action digests (not those of
+`GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and `GravionLabs/ci` itself from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
 they target the default branch, so a repository sets no `baseBranchPatterns`. pnpm and npm have their own setting for installs
 (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml`, `min-release-age=7` in `.npmrc`). How a repository adopts it and
 how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age).
@@ -2087,17 +2087,12 @@ how a package is exempted: [docs/project-standard.md](docs/project-standard.md#d
 
 ## Pinning to a Specific Version
 
-> **Use the moving major tag `@v1`.** The `release` job moves `v1` to every 1.x release: fixes and features arrive
-> without a pull request, a breaking change becomes `v2` and is taken over deliberately. Do not use `@main` (every
-> merge reaches you, breaking or not). Renovate: a repository that follows `@v1` keeps `GravionLabs/ci` out of
-> `helpers:pinGitHubActionDigests` (`pinDigests: false`).
->
-> **What a commit SHA pin covers.** `v1` is protected by the ruleset `major tags` (only the CI app moves it), so
-> `@v1` is a reasonable choice. A repository with signing secrets or published packages (poimen, nixe, agentlens,
-> mcp-studio, helix) pins `GravionLabs/ci` to the commit SHA of a release tag and lets Renovate raise it (the preset
-> exempts `GravionLabs/ci` from the minimum release age). The SHA covers the outer reference only: the reusable
-> workflows and composite actions of this repository call each other at `@v1` (a commit cannot contain its own SHA),
-> so the nested actions of a caller pinned by SHA still follow `v1`.
+> **Use the moving major tag `@v1`.** Every repository of GravionLabs does, also one with signing secrets or
+> published packages. The `release` job moves `v1` to every 1.x release: fixes and features arrive without a pull
+> request, a breaking change becomes `v2` and is taken over deliberately. Do not use `@main` (every merge reaches
+> you, breaking or not) and do not pin a commit SHA. `v1` is protected by the ruleset `major tags`: only the CI app
+> moves it. The shared Renovate preset keeps `GravionLabs/ci` out of `helpers:pinGitHubActionDigests`
+> (`pinDigests: false`). Actions outside GravionLabs stay pinned to a commit SHA.
 
 ```yaml
 # Recommended — follows latest v1.x.y patches and features, no breaking changes
