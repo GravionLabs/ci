@@ -135,14 +135,14 @@ A release of a dependency that is younger than 7 days reaches neither a lockfile
 | pnpm | `minimumReleaseAge: 10080` in `pnpm-workspace.yaml` (minutes) |
 | npm | `min-release-age=7` in `.npmrc`, next to every `package-lock.json` (days) |
 
-The preset is [`default.json`](../default.json) of this repository: `minimumReleaseAge: '7 days'`, `internalChecksFilter: 'strict'` (a version that is too young is not proposed at all) and `helpers:pinGitHubActionDigests` (every action is a commit SHA with the version as a comment). It sets no schedule, labels, groups or automerge: those stay with the repository.
+The preset is [`default.json`](../default.json) of this repository: `minimumReleaseAge: '7 days'`, `internalChecksFilter: 'strict'` (a version that is too young is not proposed at all) and `helpers:pinGitHubActionDigests` (every action outside GravionLabs is a commit SHA with the version as a comment). It sets no schedule, labels, groups or automerge: those stay with the repository.
 
 Renovate opens its pull requests against the default branch (no `baseBranchPatterns` in a repository) and keeps at most two open at a time (`prConcurrentLimit: 2` in the preset); `release/next` is for the work of a milestone (owner decision 2026-11-18, GravionLabs/ci#261).
 
 Exemptions:
 
 - **Security fixes:** a pull request for a known vulnerability is not held back by Renovate (`vulnerabilityAlerts.minimumReleaseAge: null`). The age of the package manager still applies on install; exempt the fixed version there when it is younger.
-- **GravionLabs/ci:** exempt in the preset (own code), so a repository that pins the shared workflows by commit SHA gets a new release at once. A repository that follows `@v1` instead keeps `GravionLabs/ci` away from the digest pin with a package rule (`matchPackageNames: ['GravionLabs/ci', 'GravionLabs/ci/**']`, `pinDigests: false`).
+- **GravionLabs/ci:** exempt in the preset (own code) and kept away from the digest pin (`pinDigests: false`, #287): every repository follows `@v1`, so it needs no rule of its own and a new major is proposed at once.
 - **The helix packages (`@gravionlabs/helix-*`):** exempt in the preset (own code, owner decision 2026-11-18, GravionLabs/ci#253): a package rule for the npm datasource sets `minimumReleaseAge: null`, so an app gets a new helix release at once. No other `@gravionlabs/*` package and no third-party package is exempt. The age of the package manager still applies on install, so an app that follows helix closely exempts the packages there permanently, not with an exact version that is removed again: `minimumReleaseAgeExclude: ['@gravionlabs/helix-*']` in `pnpm-workspace.yaml`. pnpm takes the pattern (verified with pnpm 12.9.1: an excluded name matched by `m*` installs, without the entry the install fails). npm has the same setting for `.npmrc` (`min-release-age-exclude`, present in npm 11.20; the pattern syntax is not verified here).
 
 Check: `bash tests/renovate-preset.test.sh`; the job `Test: Renovate preset` of `ci.yml` also runs `renovate-config-validator --strict` on `default.json` and `renovate.json`.
