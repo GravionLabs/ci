@@ -3,7 +3,7 @@
   "description": [
     "Shared Renovate preset of GravionLabs (extends: github>GravionLabs/ci).",
     "No pull request for a release younger than 7 days: a compromised release of a package, crate or action is usually withdrawn within days.",
-    "Actions are pinned to a commit SHA with the version as a comment.",
+    "Third-party actions are pinned to a commit SHA with the version as a comment; GravionLabs/ci stays at its major tag (@v1).",
     "At most two open pull requests at a time, against the default branch."
   ],
   "extends": ["helpers:pinGitHubActionDigests"],
@@ -16,9 +16,10 @@
   },
   "packageRules": [
     {
-      "description": "Own code: a repository that pins the shared workflows by commit SHA gets a new release of GravionLabs/ci at once.",
+      "description": "Own code: every caller follows GravionLabs/ci at the major tag @v1, so it gets no digest pin; a new major is proposed at once.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["GravionLabs/ci", "GravionLabs/ci/**"],
+      "pinDigests": false,
       "minimumReleaseAge": null
     },
     {

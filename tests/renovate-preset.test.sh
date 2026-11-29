@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The shared Renovate preset (#241): default.json holds releases back for 7 days, pins action digests, exempts security
-# fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and npm has the same age on install.
+# The shared Renovate preset (#241): default.json holds releases back for 7 days, pins action digests (not those of
+# GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and npm has the same age on install.
 # Run: bash tests/renovate-preset.test.sh
 set -uo pipefail
 
@@ -19,6 +19,7 @@ eq "preset: action digests are pinned" true "$(jq -r '.extends | index("helpers:
 eq "preset: security fixes are not held back" null "$(jq -r '.vulnerabilityAlerts | if has("minimumReleaseAge") then .minimumReleaseAge else "missing" end' "$P")"
 own='.packageRules[] | select((.matchPackageNames // []) | index("GravionLabs/ci") != null)'
 eq "preset: GravionLabs/ci is exempt from the age" null "$(jq -r "$own | if has(\"minimumReleaseAge\") then .minimumReleaseAge else \"missing\" end" "$P")"
+eq "preset: GravionLabs/ci gets no digest pin" false "$(jq -r "$own | .pinDigests" "$P")"
 eq "preset: the exemption covers the action paths" true "$(jq -r "$own | .matchPackageNames | index(\"GravionLabs/ci/**\") != null" "$P")"
 helix='.packageRules[] | select((.matchPackageNames // []) | index("@gravionlabs/helix-*") != null)'
 eq "preset: the helix packages are exempt from the age" null "$(jq -r "$helix | if has(\"minimumReleaseAge\") then .minimumReleaseAge else \"missing\" end" "$P")"
