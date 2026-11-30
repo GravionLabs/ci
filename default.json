@@ -27,6 +27,11 @@
       "matchDatasources": ["npm"],
       "matchPackageNames": ["@gravionlabs/helix-*"],
       "minimumReleaseAge": null
+    },
+    {
+      "description": "Vendored skills under .agents/ come from the skill update, not from Renovate: no pull requests for them.",
+      "matchFileNames": [".agents/**"],
+      "enabled": false
     }
   ]
 }
