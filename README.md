@@ -632,13 +632,14 @@ steps:
 
 ### `versioning/close-merged-issues`
 
-On every push to a `release/*` branch (incl. `release/next`), closes the open issues delivered to it as completed, sets the release milestone and comments once on each: ``Merged into `<branch>` in #<pr>, ships with <milestone title>.`` (without a milestone: `ships with the next release`; a commit without PR number is named by its short SHA).
+On every push to a `release/*` branch (incl. `release/next`), closes the open issues delivered to it as completed, sets the release milestone and comments once on each (an issue already closed as completed gets milestone and comment too): ``Merged into `<branch>` in #<pr>, ships with <milestone title>.`` (without a milestone: `ships with the next release`; a commit without PR number is named by its short SHA).
 
-- **Closing references:** `Closes`, `Fixes` and `Resolves #n` in the bodies of the PRs merged into the branch since it left the base, and in the footer lines of the commit messages of `base...branch` (not the subject line). `Refs #n` never closes: partial deliveries use it with `## Not delivered`. Pull requests and closed issues are skipped.
+- **Closing references:** `Closes`, `Fixes` and `Resolves #n` in the bodies of the PRs merged into the branch since it left the base, and in the footer lines of the commit messages of `base...branch` (not the subject line). `Refs #n` never closes: partial deliveries use it with `## Not delivered`. Pull requests and issues closed as not planned (or as duplicate) are skipped.
+- **Already closed as completed** (for example by the delivery scripts right after the merge): a PBI or Bug without a milestone gets the release milestone, by the rule below; the comment is posted when the issue has none starting with ``Merged into `<branch>` ``; `merged` is removed; parents are checked and closed. An issue that already has a milestone (open or closed) and that comment is left alone. When its comments cannot be read, it is skipped with a warning. A dry run prints `would set …`, `would comment on #<n>: …` and `would remove merged from #<n>`. Such issues appear in `milestoned` (when set), never in `closed`.
 - **Parents** labeled `pbi` or `feature` (same repository) whose sub-issues are all closed are closed too, repeating upwards; an `epic` never.
 - **Release milestone:** the open milestone with the lowest `M<nnn>` number (`M007` < `M007.1` < `M008`); when no `M<nnn>` milestone is open, the lowest open legacy `x.y.z` version. Each closed issue labeled `pbi` or `bug` gets it before the comment, so the comment names it. An issue with an open milestone keeps it (a closed one is replaced); epics, features, objectives and `release-test` issues are never changed. None open: warning `no open milestone, #<n> left without`, the issue is still closed. A dry run prints `would set <milestone> on #<n>`.
 - The label `merged` (set by `mark-merged-issues`) is removed from every issue it closes, so issues labelled before are closed on the first run through the same references.
-- Idempotent: a closed issue is skipped, and the comment is written only after the close succeeded, so a rerun closes and comments nothing. Missing permissions only warn (exit 0).
+- Idempotent: the comment is written only after the close succeeded and never when the issue already has one, so a rerun closes and comments nothing. Missing permissions only warn (exit 0).
 
 > **Prerequisite:** `permissions: contents: read`, `issues: write`, `pull-requests: read`.
 
@@ -671,10 +672,10 @@ steps:
 **Outputs**
 
 <!-- action-docs:outputs source="versioning/close-merged-issues/action.yml" -->
-| Name         | Description                                                                                                           |
-|--------------|-----------------------------------------------------------------------------------------------------------------------|
-| `closed`     | Space-separated numbers of the issues closed in this run (empty when none, also on a dry run)                         |
-| `milestoned` | Space-separated numbers of the issues that got the release milestone in this run (empty when none, also on a dry run) |
+| Name         | Description                                                                                                                                          |
+|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `closed`     | Space-separated numbers of the issues closed in this run (empty when none, also on a dry run)                                                        |
+| `milestoned` | Space-separated numbers of the issues that got the release milestone in this run, including already closed ones (empty when none, also on a dry run) |
 <!-- /action-docs:outputs -->
 
 Test: `GITHUB_REPOSITORY=<owner/repo> RELEASE_BRANCH=release/next DRY_RUN=true bash versioning/close-merged-issues/close.sh` (`GH_TOKEN` set); unit tests against a fake `gh`: `bash tests/versioning.test.sh`.
