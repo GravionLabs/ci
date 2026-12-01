@@ -31,6 +31,9 @@ eq "format is SPDX JSON" spdx-json "$(yq '.runs.steps[] | select(.name == "Gener
 uses=$(yq '.runs.steps[].uses' "$action")
 grep -qE '^anchore/sbom-action@[0-9a-f]{40}$' <<<"$uses" && ok "generator pinned to a commit SHA" || fail "generator pinned to a commit SHA"
 grep -qE '^actions/attest-sbom@[0-9a-f]{40}$' <<<"$uses" && ok "attest-sbom pinned to a commit SHA" || fail "attest-sbom pinned to a commit SHA"
+eq "the directory of output-file is created before the SBOM is generated" "Create the directory of the SBOM" \
+  "$(yq '.runs.steps[] | select(.name == "Generate the SBOM" or .name == "Create the directory of the SBOM") | .name' "$action" | head -n 1)"
+grep -qF 'mkdir -p "$(dirname "$SBOM")"' "$action" && ok "mkdir of the output-file directory" || fail "mkdir of the output-file directory"
 eq "a failed attestation does not fail the action" true "$(yq '.runs.steps[] | select(.id == "attest") | .continue-on-error' "$action")"
 
 if command -v syft >/dev/null 2>&1; then
