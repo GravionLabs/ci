@@ -59,6 +59,14 @@ outputs:
 runs:
   using: 'composite'
   steps:
+    # anchore/sbom-action writes into output-file without creating its directory.
+    - name: Create the directory of the SBOM
+      if: ${{ inputs.generate == 'true' }}
+      shell: bash
+      env:
+        SBOM: ${{ inputs.output-file }}
+      run: mkdir -p "$(dirname "$SBOM")"
+
     - name: Generate the SBOM
       if: ${{ inputs.generate == 'true' }}
       uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
