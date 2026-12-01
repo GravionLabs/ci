@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.20.3] — 2026-12-01
+
+### Bug Fixes
+- **sbom**: Create the directory of output-file before generating
+
+
 ## [1.20.0] — 2026-11-27
 
 ### Bug Fixes
