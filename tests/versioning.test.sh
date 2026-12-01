@@ -345,6 +345,11 @@ echo "# close-merged: closes the issues with a closing keyword, never Refs, PRs 
 milestone() { local f="$GH_FIX/GET_repos_o_r_issues_$1.json"; jq --arg t "$2" --arg s "${3:-open}" '.milestone = {title: $t, state: $s}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
 # milestones <title>...: the open milestones, numbered 1.. in the given order
 milestones() { fix GET_repos_o_r_milestones "$(jq -cn '[$ARGS.positional | to_entries[] | {number: (.key + 1), title: .value}]' --args "$@")"; }
+# closed_issue <n> <labels> [state reason]
+closed_issue() { issue "$1" closed "$2"; local f="$GH_FIX/GET_repos_o_r_issues_$1.json"; jq --arg r "${3:-completed}" '.state_reason = $r' "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
+# uncommented <n> [body]: the comments of #n, none of them the "ships with" comment of release/next
+uncommented() { fix "GET_repos_o_r_issues_$1_comments" "$(jq -cn --arg b "${2:-mentions Merged into \`release/next\`}" '[{id: 1, body: $b}]')"; }
+commented() { fix "GET_repos_o_r_issues_$1_comments" '[{"id":1,"body":"other"},{"id":2,"body":"Merged into `release/next` in #40, ships with M008."}]'; }
 sub() { printf '{"number":%s,"state":"%s","repository_url":"https://api.github.com/repos/%s"}' "$1" "$2" "${3:-o/r}"; }
 close_merged_fixture() {
   setup
@@ -399,13 +404,79 @@ hasnt "pbi #22 with an open sub-issue stays open" "close 22" "$log"
 
 echo "# close-merged: idempotent rerun"
 close_merged_fixture
-issue 10 closed pbi; issue 14 closed pbi; issue 16 closed task; issue 20 closed feature
+for n in 10 14 16 20; do closed_issue "$n" pbi; milestone "$n" "M3 (1.2.0)"; commented "$n"; done
 run_close_merged
 [ "$code" = 0 ] && ok "exit 0" || fail "exit $code"
 hasnt "closes nothing" "issue close" "$log"
 hasnt "comments nothing" "-X POST" "$log"
 hasnt "removes nothing" "-X DELETE" "$log"
 [ "$output" = $'closed=\nmilestoned=' ] && ok "output closed empty" || fail "output: $output"
+
+echo "# close-merged: a closed PBI without milestone gets it and one comment, a second run changes nothing"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged; uncommented 10; run_close_merged
+[ "$code" = 0 ] && ok "exit 0" || fail "exit $code: $out"
+hasnt "not closed again" "issue close 10" "$log"
+has "sets the milestone" "-X PATCH repos/o/r/issues/10 -F milestone=1" "$log"
+has "comments" 'repos/o/r/issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M008.' "$log"
+count_is "one comment" "-X POST repos/o/r/issues/10/comments" 1 "$log"
+has "removes the label" "-X DELETE repos/o/r/issues/10/labels/merged" "$log"
+[ "$output" = $'closed=14 16\nmilestoned=10' ] && ok "in milestoned, not in closed" || fail "output: $output"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi; milestone 10 "M008"; commented 10; run_close_merged
+hasnt "second run: no milestone write" "-X PATCH repos/o/r/issues/10 " "$log"
+hasnt "second run: no comment" "-X POST repos/o/r/issues/10/comments" "$log"
+
+echo "# close-merged: closed issue with a milestone and the comment is left alone"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged; milestone 10 "M007 (1.3.0)" closed; commented 10; run_close_merged
+[ "$code" = 0 ] && ok "exit 0" || fail "exit $code: $out"
+hasnt "milestone kept" "-X PATCH repos/o/r/issues/10 " "$log"
+hasnt "no comment" "-X POST repos/o/r/issues/10/comments" "$log"
+hasnt "label untouched" "issues/10/labels" "$log"
+hasnt "parents not looked at" "issues/10/parent" "$log"
+
+echo "# close-merged: closed issue with only one of milestone and comment"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi; commented 10; run_close_merged
+has "sets the missing milestone" "-X PATCH repos/o/r/issues/10 -F milestone=1" "$log"
+hasnt "no second comment" "-X POST repos/o/r/issues/10/comments" "$log"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi; milestone 10 "M009"; uncommented 10 "Merged into \`release/1.0\` in #3, ships with M1."; run_close_merged
+hasnt "open milestone kept" "-X PATCH repos/o/r/issues/10 " "$log"
+has "a comment of another branch does not count" 'issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M009.' "$log"
+
+echo "# close-merged: closed as not planned is left alone"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged not_planned; uncommented 10; run_close_merged
+[ "$code" = 0 ] && ok "exit 0" || fail "exit $code: $out"
+hasnt "no write on #10" "-X PATCH repos/o/r/issues/10 " "$log"
+hasnt "no comment calls" "issues/10/comments" "$log"
+hasnt "label untouched" "issues/10/labels" "$log"
+hasnt "parents not looked at" "issues/10/parent" "$log"
+
+echo "# close-merged: the parent feature of already closed PBIs is closed"
+close_merged_fixture
+for n in 10 14; do closed_issue "$n" pbi; uncommented "$n"; done
+subs 20 "[$(sub 10 closed),$(sub 14 closed)]"; run_close_merged
+has "closes the feature #20" "gh issue close 20 -R o/r --reason completed" "$log"
+count_is "closes it once" "gh issue close 20 " 1 "$log"
+[ "$output" = $'closed=16 20\nmilestoned=' ] && ok "output closed=16 20" || fail "output: $output"
+close_merged_fixture; closed_issue 10 pbi; uncommented 10; subs 20 "[$(sub 10 closed),$(sub 24 open)]"; run_close_merged
+hasnt "parent with an open sub-issue stays open" "close 20" "$log"
+
+echo "# close-merged: unreadable comments leave a closed issue unchanged"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged; run_close_merged
+[ "$code" = 0 ] && ok "exit 0" || fail "exit $code: $out"
+has "warns" "::warning::Cannot read the comments of #10; skipped." "$out"
+hasnt "no milestone write" "-X PATCH repos/o/r/issues/10 " "$log"
+hasnt "no comment" "-X POST repos/o/r/issues/10/comments" "$log"
+has "continues" "gh issue close 14" "$log"
+
+echo "# close-merged: dry run for an already closed issue"
+close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged; uncommented 10; DRY_RUN=true run_close_merged
+has "would set" "would set M008 on #10" "$out"
+has "would comment" 'would comment on #10: Merged into `release/next` in #40, ships with M008.' "$out"
+has "would remove the label" "would remove merged from #10" "$out"
+hasnt "not announced as a close" "would close #10" "$out"
+hasnt "no milestone write" "-X PATCH" "$log"
+hasnt "no comment" "-X POST" "$log"
+hasnt "no label removal" "-X DELETE" "$log"
+[ "$output" = $'closed=\nmilestoned=' ] && ok "dry run: outputs empty" || fail "output: $output"
 
 echo "# close-merged: issues labelled merged before (first run) are closed and unlabelled"
 close_merged_fixture; issue 10 open pbi,merged; run_close_merged

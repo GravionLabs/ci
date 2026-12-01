@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Closes the open issues delivered to a release branch, sets the release milestone and comments where they ship.
+# A referenced issue already closed as completed gets the milestone and the comment too, unless it has both.
 # Env: GH_TOKEN, GITHUB_REPOSITORY, RELEASE_BRANCH; optional BASE (default: the default branch), DRY_RUN=true,
 # GITHUB_OUTPUT (outputs closed, milestoned).
 # Closing references: Closes|Fixes|Resolves #n in the bodies of the PRs merged into the branch since it left the base,
@@ -82,10 +83,10 @@ done <<<"$refs"
 issues=$( [ "${#SOURCE[@]}" -eq 0 ] || printf '%s\n' "${!SOURCE[@]}" | sort -n)
 echo "Closing references: $(tr '\n' ' ' <<<"$issues" | sed 's/ *$//')"
 
-# prints "<pr>\t<state>\t<has label>\t,<labels>,\t<milestone state or none>\t<milestone title>" or nothing when the issue
+# prints "<pr>\t<state>\t<state reason or none>\t<has label>\t,<labels>,\t<milestone state or none>\t<milestone title>" or nothing when the issue
 # cannot be read (the title is last: it may be empty, and read collapses empty tab-separated fields)
 issue_info() {
-  gh api "repos/$REPO/issues/$1" --jq '"\(.pull_request != null)\t\(.state)\t\(any(.labels[]; .name == "'"$LABEL"'"))\t,\([.labels[].name] | join(",")),\t\(if .milestone then .milestone.state else "none" end)\t\(.milestone.title // "")"' 2>/dev/null || true
+  gh api "repos/$REPO/issues/$1" --jq '"\(.pull_request != null)\t\(.state)\t\(.state_reason // "none")\t\(any(.labels[]; .name == "'"$LABEL"'"))\t,\([.labels[].name] | join(",")),\t\(if .milestone then .milestone.state else "none" end)\t\(.milestone.title // "")"' 2>/dev/null || true
 }
 
 # reads the open milestones once and picks the release milestone
@@ -135,6 +136,24 @@ set_milestone() {
   MILESTONE=$MS_TITLE
 }
 
+comment_body() { echo "Merged into \`$BRANCH\` in $1, ships with ${MILESTONE:-the next release}."; }
+
+post_comment() {
+  gh api -X POST "repos/$REPO/issues/$1/comments" --silent -f body="$2" \
+    || echo "::warning::Cannot comment on #$1."
+}
+
+remove_label() {
+  local n=$1 has=$2
+  [ "$has" = true ] || return 0
+  if [ "$DRY_RUN" = true ]; then
+    echo "would remove $LABEL from #$n"
+  else
+    gh api -X DELETE "repos/$REPO/issues/$n/labels/$LABEL" --silent >/dev/null \
+      || echo "::warning::Cannot remove the label $LABEL from #$n."
+  fi
+}
+
 close_issue() {
   local n=$1 src=$2 has=$3 labels=$4 state=$5 body
   MILESTONE=$6
@@ -145,30 +164,48 @@ close_issue() {
     NEWLY[$n]=1
   fi
   set_milestone "$n" "$state" "$labels"
-  body="Merged into \`$BRANCH\` in $src, ships with ${MILESTONE:-the next release}."
+  body=$(comment_body "$src")
   if [ "$DRY_RUN" = true ]; then
     echo "would close #$n: $body"
-    [ "$has" != true ] || echo "would remove $LABEL from #$n"
-    return 0
+  else
+    # commented only after the close succeeded: a failed close never leaves a comment
+    post_comment "$n" "$body"
   fi
-  # commented only after the close succeeded: a rerun skips the closed issue, so it never comments twice
-  gh api -X POST "repos/$REPO/issues/$n/comments" --silent -f body="$body" \
-    || echo "::warning::Cannot comment on #$n."
-  if [ "$has" = true ]; then
-    gh api -X DELETE "repos/$REPO/issues/$n/labels/$LABEL" --silent >/dev/null \
-      || echo "::warning::Cannot remove the label $LABEL from #$n."
+  remove_label "$n" "$has"
+}
+
+# an issue already closed as completed (e.g. by the delivery scripts): milestone, comment and label as on a close.
+# Fails (nothing to do, parents not checked) when it has a milestone and the comment, or the comments cannot be read.
+update_closed_issue() {
+  local n=$1 src=$2 has=$3 labels=$4 state=$5 comments body
+  MILESTONE=$6
+  # a rerun must never comment twice, so without the comments nothing is changed
+  comments=$(gh api --paginate "repos/$REPO/issues/$n/comments?per_page=100" \
+    --jq '.[] | select((.body // "") | startswith("Merged into `'"$BRANCH"'`")) | .id') \
+    || { echo "::warning::Cannot read the comments of #$n; skipped."; return 1; }
+  # also keeps the closed milestone of a shipped issue
+  [ -z "$comments" ] || [ "$state" = none ] || return 1
+  set_milestone "$n" "$state" "$labels"
+  if [ -z "$comments" ]; then
+    body=$(comment_body "$src")
+    if [ "$DRY_RUN" = true ]; then
+      echo "would comment on #$n: $body"
+    else
+      post_comment "$n" "$body"
+    fi
   fi
+  remove_label "$n" "$has"
 }
 
 # closes the parent (pbi or feature, same repository, never an epic) once all its sub-issues are closed, repeating upwards
 close_parents() {
-  local n=$1 src=$2 p info is_pr state has labels ms_state milestone open c
+  local n=$1 src=$2 p info is_pr state reason has labels ms_state milestone open c
   p=$(gh api "repos/$REPO/issues/$n/parent" --jq 'select(.repository_url | endswith("/'"$REPO"'")) | .number' 2>/dev/null || true)
   [[ "$p" =~ ^[0-9]+$ ]] || return 0
   [ -z "${CLOSED[$p]:-}" ] || return 0
   info=$(issue_info "$p")
   [ -n "$info" ] || return 0
-  IFS=$'\t' read -r is_pr state has labels ms_state milestone <<<"$info"
+  IFS=$'\t' read -r is_pr state reason has labels ms_state milestone <<<"$info"
   [ "$state" = open ] || return 0
   case "$labels" in *,epic,*) return 0 ;; esac
   case "$labels" in *,pbi,*|*,feature,*) ;; *) return 0 ;; esac
@@ -190,13 +227,18 @@ for n in $issues; do
     echo "#$n cannot be read; skipped."
     continue
   fi
-  IFS=$'\t' read -r is_pr state has labels ms_state milestone <<<"$info"
+  IFS=$'\t' read -r is_pr state reason has labels ms_state milestone <<<"$info"
   if [ "$is_pr" = true ]; then
     echo "#$n is a pull request; skipped."
     continue
   fi
-  [ "$state" = open ] || continue
-  close_issue "$n" "${SOURCE[$n]}" "$has" "$labels" "$ms_state" "$milestone"
+  if [ "$state" = open ]; then
+    close_issue "$n" "${SOURCE[$n]}" "$has" "$labels" "$ms_state" "$milestone"
+  elif [ "$reason" = completed ]; then
+    update_closed_issue "$n" "${SOURCE[$n]}" "$has" "$labels" "$ms_state" "$milestone" || continue
+  else
+    continue
+  fi
   close_parents "$n" "${SOURCE[$n]}"
 done
 echo "Done."
