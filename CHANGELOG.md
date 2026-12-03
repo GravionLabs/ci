@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.21.2] — 2026-12-03
+
+### Bug Fixes
+- **issues**: Accept pull_request, callers drop pull_request_target
+
+
 ## [1.21.0] — 2026-12-01
 
 ### Features
