@@ -77,7 +77,7 @@ elif [ "$EVENT_NAME" = issues ]; then
     closed | reopened) args+=(-IncludeDependents) ;;
     labeled | unlabeled) [ "$LABEL_NAME" = merged ] && args+=(-IncludeDependents) ;;
   esac
-elif [ "$EVENT_NAME" = pull_request_target ]; then
+elif [ "$EVENT_NAME" = pull_request ] || [ "$EVENT_NAME" = pull_request_target ]; then
   if [[ "$HEAD_REF" =~ (^|/)([0-9]+)- ]]; then
     args+=(-Issue "${BASH_REMATCH[2]}" -IncludeParents)
   else
