@@ -49,10 +49,12 @@ atp_if=$(q "$ATP.if")
 conv_if=$(q "$CONV.if")
 case "$atp_if" in "inputs.project-url != '' &&"*) ok "add-to-project off without project-url" ;; *) fail "add-to-project off without project-url" ;; esac
 eq "add-to-project issue types" 'opened,reopened,transferred' "$(events issues "$atp_if")"
-eq "add-to-project PR types" 'opened,reopened' "$(events pull_request_target "$atp_if")"
+eq "add-to-project PR types" 'opened,reopened' "$(events pull_request "$atp_if")"
+eq "add-to-project PR types (pull_request_target)" 'opened,reopened' "$(events pull_request_target "$atp_if")"
 case "$conv_if" in *"github.event.issue.state == 'open'"*) ok "conventions only open issues" ;; *) fail "conventions only open issues" ;; esac
 eq "conventions issue types" 'demilestoned,edited,labeled,milestoned,opened,reopened,unlabeled' "$(events issues "$conv_if")"
-eq "conventions ignores PRs" '' "$(events pull_request_target "$conv_if")"
+eq "conventions ignores PRs" '' "$(events pull_request "$conv_if")"
+eq "conventions ignores PRs (pull_request_target)" '' "$(events pull_request_target "$conv_if")"
 
 # --- inputs ---
 eq "inputs" 'levels,mode,needs,project-url,required-sections' "$(q '.on.workflow_call.inputs | keys | sort | join(",")')"
@@ -70,7 +72,8 @@ eq "secrets" 'GH_PAT,PROJECT_TOKEN' "$(q '.on.workflow_call.secrets | keys | sor
 needs_if=$(q "$NEEDS.if")
 case "$needs_if" in "inputs.needs && inputs.project-url != '' &&"*) ok "needs off unless inputs.needs and project-url" ;; *) fail "needs off unless inputs.needs and project-url" ;; esac
 eq "needs issue types" 'closed,demilestoned,labeled,milestoned,reopened,unlabeled' "$(events issues "$needs_if")"
-eq "needs PR types" 'closed,opened,ready_for_review' "$(events pull_request_target "$needs_if")"
+eq "needs PR types" 'closed,opened,ready_for_review' "$(events pull_request "$needs_if")"
+eq "needs PR types (pull_request_target)" 'closed,opened,ready_for_review' "$(events pull_request_target "$needs_if")"
 for branch in "inputs.mode == 'full'" "inputs.mode == 'project'" "github.event_name == 'schedule'" "github.event_name == 'workflow_dispatch'"; do
   case "$needs_if" in *"$branch ||"*) ok "needs runs on $branch" ;; *) fail "needs runs on $branch" ;; esac
 done
@@ -99,7 +102,8 @@ eq "reopen-status token PROJECT_TOKEN, else GH_PAT" '${{ secrets.PROJECT_TOKEN |
 
 # --- caller ---
 eq "caller issue types are the union" 'closed,demilestoned,edited,labeled,milestoned,opened,reopened,transferred,unlabeled' "$(q '.on.issues.types | sort | join(",")' "$CALLER")"
-eq "caller PR types are the union" 'closed,opened,ready_for_review,reopened' "$(q '.on.pull_request_target.types | sort | join(",")' "$CALLER")"
+eq "caller PR types are the union" 'closed,opened,ready_for_review,reopened' "$(q '.on.pull_request.types | sort | join(",")' "$CALLER")"
+eq "caller has no pull_request_target (blocked by GitHub's default policy)" null "$(q '.on.pull_request_target' "$CALLER")"
 eq "caller calls issues.yml" './.github/workflows/issues.yml' "$(q '.jobs.issues.uses' "$CALLER")"
 eq "caller top-level permissions empty" '{}' "$(qj '.permissions' "$CALLER")"
 eq "caller job grants issues: write only" '{"issues":"write"}' "$(qj '.jobs.issues.permissions' "$CALLER")"
