@@ -10,10 +10,10 @@
     },
     "setup-oxc-husky": {
       "source": "GravionLabs/skills",
-      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314",
+      "commit": "b85be05ea4b4fead0fd35e76029ce4eb7a995c60",
       "sourceType": "github",
       "skillPath": "skills/ts/setup-oxc-husky/SKILL.md",
-      "computedHash": "17f51a3e6fab68e4a65f4b643d3d1ed1d938bbbaad19b701248832772bc1f17e"
+      "computedHash": "96264fae0243f39dcd1b18229677ec8be404b48d5b498fc9bd4f6f5638913595"
     },
     "ts-create-project": {
       "source": "GravionLabs/skills",
