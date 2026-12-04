@@ -52,6 +52,34 @@ inputs:
     description: 'Password of the signing key'
     required: false
     default: ''
+  sign-macos:
+    description: "'true' signs and notarizes the macOS bundle (only on a macOS runner; ignored elsewhere). Fails before the build when an Apple secret is missing. The caller decides when: sign only on the default branch and release branches, never on a pull request."
+    required: false
+    default: 'false'
+  apple-certificate:
+    description: 'Base64 of the Developer ID Application certificate (.p12), secret APPLE_CERTIFICATE'
+    required: false
+    default: ''
+  apple-certificate-password:
+    description: 'Password of the certificate, secret APPLE_CERTIFICATE_PASSWORD'
+    required: false
+    default: ''
+  apple-signing-identity:
+    description: 'Signing identity, for example "Developer ID Application: Name (TEAMID)", secret APPLE_SIGNING_IDENTITY'
+    required: false
+    default: ''
+  apple-api-issuer:
+    description: 'Issuer id of the App Store Connect API key used for notarization, secret APPLE_API_ISSUER'
+    required: false
+    default: ''
+  apple-api-key:
+    description: 'Key id of the App Store Connect API key, secret APPLE_API_KEY'
+    required: false
+    default: ''
+  apple-api-key-content:
+    description: 'Content of the App Store Connect API key file (.p8), secret APPLE_API_KEY_CONTENT'
+    required: false
+    default: ''
   sidecar-package:
     description: 'Crates to build as sidecar binaries (cargo build --release -p …), several separated by spaces. Empty: no sidecars. The binaries are listed in bundle.externalBin of tauri.conf.json.'
     required: false
@@ -94,6 +122,18 @@ runs:
         tauri-linux-deps: 'true'
         linux-packages: ${{ inputs.linux-packages }}
         apt-cache-version: ${{ inputs.apt-cache-version }}
+
+    - name: Require the Apple signing secrets
+      if: ${{ inputs.sign-macos == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      env:
+        APPLE_CERTIFICATE: ${{ inputs.apple-certificate }}
+        APPLE_CERTIFICATE_PASSWORD: ${{ inputs.apple-certificate-password }}
+        APPLE_SIGNING_IDENTITY: ${{ inputs.apple-signing-identity }}
+        APPLE_API_ISSUER: ${{ inputs.apple-api-issuer }}
+        APPLE_API_KEY: ${{ inputs.apple-api-key }}
+        APPLE_API_KEY_CONTENT: ${{ inputs.apple-api-key-content }}
+      run: bash "$GITHUB_ACTION_PATH/apple-signing.sh" require
 
     - name: Set the version
       shell: bash
@@ -144,6 +184,19 @@ runs:
       run: |
         if [ "${{ inputs.package-manager }}" = "pnpm" ]; then pnpm install --frozen-lockfile; else npm ci; fi
 
+    # After `pnpm install`, so no install script sees the signing variables.
+    - name: Export the Apple signing variables
+      if: ${{ inputs.sign-macos == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      env:
+        APPLE_CERTIFICATE: ${{ inputs.apple-certificate }}
+        APPLE_CERTIFICATE_PASSWORD: ${{ inputs.apple-certificate-password }}
+        APPLE_SIGNING_IDENTITY: ${{ inputs.apple-signing-identity }}
+        APPLE_API_ISSUER: ${{ inputs.apple-api-issuer }}
+        APPLE_API_KEY: ${{ inputs.apple-api-key }}
+        APPLE_API_KEY_CONTENT: ${{ inputs.apple-api-key-content }}
+      run: bash "$GITHUB_ACTION_PATH/apple-signing.sh" export
+
     - name: Choose the Windows bundles
       id: bundles
       shell: bash
@@ -171,3 +224,13 @@ runs:
         # itself, which is what made parallel jobs end up with two drafts.
         releaseId: ${{ inputs.release-id }}
         args: --target ${{ inputs.target }} ${{ steps.bundles.outputs.bundles }} ${{ inputs.args }}
+
+    - name: Verify the signature and notarization
+      if: ${{ inputs.sign-macos == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/apple-signing.sh" verify
+
+    - name: Remove the App Store Connect API key
+      if: ${{ always() && inputs.sign-macos == 'true' && runner.os == 'macOS' }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/apple-signing.sh" cleanup

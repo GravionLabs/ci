@@ -82,6 +82,10 @@ jobs:
         shell: bash
         run: bash tests/recreate-branch.test.sh
 
+      - name: Unit tests tauri/installers Apple signing (env and GITHUB_ENV)
+        shell: bash
+        run: bash tests/apple-signing.test.sh
+
       - name: Unit tests gh-release version-command (local bare origin)
         shell: bash
         run: bash tests/version-command.test.sh
