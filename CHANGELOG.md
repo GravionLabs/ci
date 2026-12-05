@@ -6,6 +6,17 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.23.0] — 2026-12-05
+
+### Features
+- **pr-checks**: Workflows job runs actionlint and zizmor against a baseline (#319)
+- **renovate**: A release-next preset with one grouped pull request (#326) (#328)
+
+
+### Security
+- Renovate opens one grouped pull request on release/next (#327) (#330)
+
+
 ## [1.22.0] — 2026-12-04
 
 ### Features
