@@ -72,9 +72,9 @@ Checks for pull requests stay in the repository (`ci.yml`, `app.yml`) and can us
 
 ## Issue workflows
 
-Copies of `add-to-project.yml`, `issue-conventions.yml` or `issue-title.yml` are replaced by one caller of `issues.yml` (`on: issues` and `pull_request_target`, `permissions: issues: write`, `secrets: inherit`); see the `issues.yml` section in the README. Keep the PAT as secret `GH_PAT` (classic, scopes `project` and `repo`) and pass the project as `project-url`.
+Copies of `add-to-project.yml`, `issue-conventions.yml` or `issue-title.yml` are replaced by one caller of `issues.yml` (`on: issues` and `pull_request`, `permissions: issues: write`, `secrets: inherit`); see the `issues.yml` section in the README. Keep the PAT as secret `GH_PAT` (classic, scopes `project` and `repo`) and pass the project as `project-url`.
 
-A repository's own project-needs workflow (running `Sync-ProjectNeeds.ps1` itself) is replaced by `needs: true` in that caller (add `closed` to the `issues` types and `closed`, `ready_for_review` to the `pull_request_target` types). No scheduled caller is needed: the central nightly sync of GravionLabs/ci (mode `project`) covers the repository. Pass the secret `PROJECT_TOKEN` (classic PAT, scope `project`) or let it fall back to `GH_PAT`.
+A repository's own project-needs workflow (running `Sync-ProjectNeeds.ps1` itself) is replaced by `needs: true` in that caller (add `closed` to the `issues` types and `closed`, `ready_for_review` to the `pull_request` types). No scheduled caller is needed: the central nightly sync of GravionLabs/ci (mode `project`) covers the repository. Pass the secret `PROJECT_TOKEN` (classic PAT, scope `project`) or let it fall back to `GH_PAT`.
 
 ## Removal of the `GH_PAT` fallback
 

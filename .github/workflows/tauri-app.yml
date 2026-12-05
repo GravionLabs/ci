@@ -57,6 +57,10 @@ on:
         description: 'JSON object {"package","binary","dir"} of binaries to build into the installers (bundle.externalBin); see tauri/installers. Empty: none.'
         type: string
         default: ''
+      sign-macos:
+        description: "Sign and notarize the macOS installer (Developer ID, App Store Connect API key; needs the six APPLE_* secrets). Only a run on the default branch or a release/** branch signs, never a pull request; every other run builds unsigned and the Apple secrets are not passed on. A signing run without a secret fails before the build."
+        type: boolean
+        default: false
       cliff-config:
         description: 'git-cliff configuration for the release notes and the changelog'
         type: string
@@ -73,6 +77,24 @@ on:
       TAURI_SIGNING_PRIVATE_KEY:
         required: false
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+      APPLE_CERTIFICATE:
+        description: 'Base64 of the Developer ID Application certificate (.p12); used with sign-macos'
+        required: false
+      APPLE_CERTIFICATE_PASSWORD:
+        description: 'Password of the certificate; used with sign-macos'
+        required: false
+      APPLE_SIGNING_IDENTITY:
+        description: 'Signing identity, e.g. Developer ID Application: Name (TEAMID); used with sign-macos'
+        required: false
+      APPLE_API_ISSUER:
+        description: 'Issuer id of the App Store Connect API key (notarization); used with sign-macos'
+        required: false
+      APPLE_API_KEY:
+        description: 'Key id of the App Store Connect API key; used with sign-macos'
+        required: false
+      APPLE_API_KEY_CONTENT:
+        description: 'Content of the App Store Connect API key file (.p8); used with sign-macos'
         required: false
       CI_APP_ID:
         description: 'ID of the GitHub App GravionLabs CI; with CI_APP_PRIVATE_KEY the workflow mints an installation token (own rate limit, not the user PAT)'
@@ -198,6 +220,13 @@ jobs:
           sidecar-dir: ${{ inputs.installer-sidecars != '' && fromJSON(inputs.installer-sidecars).dir || 'src-tauri/binaries' }}
           signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          sign-macos: ${{ inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/')) }}
+          apple-certificate: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_CERTIFICATE || '' }}
+          apple-certificate-password: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          apple-signing-identity: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          apple-api-issuer: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_API_ISSUER || '' }}
+          apple-api-key: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_API_KEY || '' }}
+          apple-api-key-content: ${{ (inputs.sign-macos && github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/'))) && secrets.APPLE_API_KEY_CONTENT || '' }}
 
   publish:
     name: publish release

@@ -77,6 +77,13 @@ eq "PR ref with a command substitution: exit 0" 0 "$code"
 run_needs EVENT_NAME=pull_request_target EVENT_ACTION=opened HEAD_REF=v2-63-x
 has "PR ref without a leading number: notice" "::notice::No issue number" "$out"
 
+echo "# pull_request"
+run_needs EVENT_NAME=pull_request EVENT_ACTION=opened HEAD_REF=feat/63-needs-job
+eq "pull_request feat/63-x: issue 63" "$BASE -Issue 63 -IncludeParents" "$out"
+run_needs EVENT_NAME=pull_request EVENT_ACTION=closed HEAD_REF=main
+eq "pull_request main: notice only" "::notice::No issue number in head ref 'main': Needs sync skipped" "$out"
+eq "pull_request main: exit 0" 0 "$code"
+
 echo "# full sync"
 run_needs MODE=full EVENT_NAME=issues EVENT_ACTION=opened ISSUE_NUMBER=63
 eq "mode full: no -Issue" "$BASE" "$out"
