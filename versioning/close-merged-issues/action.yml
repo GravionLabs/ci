@@ -8,8 +8,11 @@ description: >
   the lowest M<nnn> number (M007 < M007.1 < M008), without an M<nnn> title the lowest open x.y.z
   version; none open only warns. Each closed issue gets one comment naming the branch, the PR and
   the milestone it ships with. Parents labeled pbi or feature whose sub-issues are all closed are closed too (repeating
-  upwards; epics never). The label merged is removed from the closed issues. Pull requests and
-  closed issues are skipped. Idempotent. Missing permissions only warn.
+  upwards; epics never). The label merged is removed from the closed issues. A referenced issue
+  already closed as completed gets the same milestone, the comment (unless it has one starting with
+  "Merged into `<branch>`"), the label removal and the parent check, unless it already has a
+  milestone and that comment. Pull requests and issues closed as not planned are skipped.
+  Idempotent. Missing permissions only warn.
   Requires contents: read, issues: write and pull-requests: read.
 
 inputs:
@@ -35,7 +38,7 @@ outputs:
     description: 'Space-separated numbers of the issues closed in this run (empty when none, also on a dry run)'
     value: ${{ steps.close.outputs.closed }}
   milestoned:
-    description: 'Space-separated numbers of the issues that got the release milestone in this run (empty when none, also on a dry run)'
+    description: 'Space-separated numbers of the issues that got the release milestone in this run, including already closed ones (empty when none, also on a dry run)'
     value: ${{ steps.close.outputs.milestoned }}
 
 runs:

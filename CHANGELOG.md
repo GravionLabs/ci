@@ -6,6 +6,25 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.22.0] — 2026-12-04
+
+### Features
+- **tauri**: Sign and notarize the macOS bundle in tauri/installers and tauri-app.yml (#305)
+
+
+## [1.21.2] — 2026-12-03
+
+### Bug Fixes
+- **issues**: Accept pull_request, callers drop pull_request_target
+
+
+## [1.21.0] — 2026-12-01
+
+### Features
+- **close-merged-issues**: Give already closed issues their milestone and comment
+- **close-merged-issues**: An already closed issue still gets its milestone and comment (#300) (#301)
+
+
 ## [1.20.3] — 2026-12-01
 
 ### Bug Fixes

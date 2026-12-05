@@ -104,4 +104,20 @@ sums=$(sed -n 's/^SHA256SUMS_PATH=//p' "$T/env")
 case "$sums" in "$T/runner"/*) r=under-runner-temp;; *) r="$sums";; esac
 eq "SHA256SUMS path is exported under RUNNER_TEMP" under-runner-temp "$r"
 
+# macOS signing (#305): off by default, Apple secrets optional, passed on only for a non-PR run of the default or a release/** branch.
+I='.jobs.installers.steps[] | select(.uses != null and (.uses | test("tauri/installers@")))'
+eq "sign-macos input is a boolean" boolean "$(q '.on.workflow_call.inputs["sign-macos"].type')"
+eq "sign-macos defaults to false" false "$(q '.on.workflow_call.inputs["sign-macos"].default')"
+for s in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_CONTENT; do
+  eq "secret $s is declared optional" false "$(q ".on.workflow_call.secrets.$s.required")"
+done
+SIGN="$(q "$I | .with[\"sign-macos\"]")"
+case "$SIGN" in *"inputs.sign-macos"*"event_name != 'pull_request'"*"default_branch"*"refs/heads/release/"*) r=ok;; *) r="$SIGN";; esac
+eq "sign-macos is passed on only for the default branch and release/** outside pull requests" ok "$r"
+for i in apple-certificate apple-certificate-password apple-signing-identity apple-api-issuer apple-api-key apple-api-key-content; do
+  v="$(q "$I | .with[\"$i\"]")"
+  case "$v" in *"event_name != 'pull_request'"*"secrets."*"|| ''"*) r=ok;; *) r="$v";; esac
+  eq "$i is passed only when the run signs" ok "$r"
+done
+
 [ "$failures" = 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
