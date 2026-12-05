@@ -2,6 +2,8 @@
 # Jobs that run: title (the PR title is a Conventional Commit and agrees with the commits) and readiness
 # (the PR closes an issue that is ready; release PRs exempt). adr and spec stay off: this repository has no docs/adr/.
 # persistence stays off: this repository ships the patterns of that check (pr-checks/persistence) and its tests.
+# workflows stays off until the release that carries pr-checks/workflows is tagged (the reusable workflow reads its
+# actions at @v1); then turn it on with the baseline of .github/workflows-baseline.json (ci#316).
 # Turn further checks on here by setting adr / spec to true.
 # The job id `pr-checks` makes the required status check "pr-checks / PR checks".
 name: PR checks caller
@@ -24,3 +26,4 @@ jobs:
       adr: false
       spec: false
       persistence: false
+      workflows: false
