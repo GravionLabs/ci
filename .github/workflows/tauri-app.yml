@@ -103,6 +103,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Determine version
         id: version
         uses: GravionLabs/ci/versioning/determine-version@v1
@@ -126,6 +127,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: GravionLabs/ci/rust/ci@v1
         with:
           exclude: ${{ inputs.ci-exclude }}
@@ -368,6 +371,7 @@ jobs:
           ref: v1
           path: .gravionlabs-ci
           sparse-checkout: versioning/gh-release
+          persist-credentials: false
       - name: Recreate the release branch
         if: ${{ inputs.recreate-branch != '' }}
         shell: bash
@@ -418,6 +422,8 @@ jobs:
           fetch-depth: 0
           # The default branch requires a pull request; only an admin's token may push the changelog commit.
           token: ${{ steps.app-token.outputs.token || github.token }}
+          # The push of the changelog commit uses the token of this checkout.
+          persist-credentials: true
       - name: Generate the changelog
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
