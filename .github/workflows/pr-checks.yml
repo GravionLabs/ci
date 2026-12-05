@@ -10,9 +10,12 @@
 # - persistence: the added lines install no background persistence (scheduled tasks, Run keys, autostart, services,
 #   LaunchAgents, systemd timers, cron) and installer scripts start no script host; a file referencing an accepted ADR
 #   with `persistence-allowed: <path>` passes (ci#231).
+# - workflows: actionlint and zizmor lint `.github/` when the PR changes a file there and compare the findings with the
+#   baseline of the repository (a ratchet: a new finding fails, a fixed one must leave the baseline); opt-in (`workflows`,
+#   default false) until the repository has its baseline (ci#316). The only job that checks out the repository.
 # - result ("PR checks"): needs every job above, runs always, fails when one failed or was cancelled, passes on skipped.
 #   This is the only name a ruleset requires; job names may change, this one must not.
-# No job checks out caller or PR code; titles and bodies are read through the API only, never through ${{ }}.
+# Only the `workflows` job checks out the repository (read-only, no credentials kept); titles and bodies are read through the API only, never through ${{ }}.
 name: PR checks
 
 on:
@@ -43,6 +46,16 @@ on:
         type: boolean
         required: false
         default: true
+      workflows:
+        description: 'Run the workflows job (actionlint and zizmor against a baseline, only when the PR changes .github/); needs the baseline file'
+        type: boolean
+        required: false
+        default: false
+      workflows-baseline:
+        description: 'Baseline file of the workflows job, relative to the repository root'
+        type: string
+        required: false
+        default: '.github/workflows-baseline.json'
       retarget:
         description: 'Deprecated no-op, kept for one major: the retarget job is gone (ci#260), pull requests may target the default branch'
         type: boolean
@@ -134,10 +147,49 @@ jobs:
         with:
           token: ${{ github.token }}
 
+  changes:
+    name: Changed files
+    if: inputs.workflows
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      workflows: ${{ steps.files.outputs.workflows }}
+    steps:
+      - name: Look for changed files under .github/
+        id: files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          count=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | grep -c '^\.github/' || true)
+          if [ "$count" -gt 0 ]; then echo "workflows=true" >> "$GITHUB_OUTPUT"; else echo "workflows=false" >> "$GITHUB_OUTPUT"; fi
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: inputs.workflows && needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Lint the workflows against the baseline
+        uses: GravionLabs/ci/pr-checks/workflows@v1
+        with:
+          baseline: ${{ inputs.workflows-baseline }}
+
   result:
     name: PR checks
     if: always()
-    needs: [readiness, adr, spec, title, persistence]
+    needs: [readiness, adr, spec, title, persistence, changes, workflows]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
