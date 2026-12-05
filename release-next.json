@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Renovate preset of GravionLabs for a repository that works on the rolling release branch release/next (extends: github>GravionLabs/ci, then github>GravionLabs/ci:release-next).",
+    "Pull requests target release/next, so dependency updates reach main with the release and main never needs a back-merge into release/next (owner decision 2026-12-05, #325).",
+    "All non-major updates, security fixes included, come in one pull request; majors keep their own pull requests."
+  ],
+  "baseBranchPatterns": ["release/next"],
+  "vulnerabilityAlerts": {
+    "description": "A security fix joins the one grouped pull request, or opens it at once.",
+    "groupName": "all non-major dependencies",
+    "groupSlug": "all-non-major"
+  },
+  "packageRules": [
+    {
+      "description": "One pull request for every minor, patch, pin and digest update. A repository that extends this preset sets no groupName of its own: a later rule would split the group again.",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "all non-major dependencies",
+      "groupSlug": "all-non-major"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shared Renovate preset (#241): default.json holds releases back for 7 days, pins action digests (not those of
+# The shared Renovate presets (#241, #326): default.json holds releases back for 7 days, pins action digests (not those of
 # GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and npm has the same age on install.
 # Run: bash tests/renovate-preset.test.sh
 set -uo pipefail
@@ -30,6 +30,19 @@ eq "preset: the helix rule says it is own code" true "$(jq -r "$helix | .descrip
 eq "preset: at most two open pull requests" 2 "$(jq -r '.prConcurrentLimit' "$P")"
 eq "preset: no base branch (the default branch)" null "$(jq -r '.baseBranchPatterns' "$P")"
 eq "preset: no schedule, labels or automerge (the repository decides)" 0 "$(jq -r '[.schedule, .labels, .automerge] | map(select(. != null)) | length' "$P")"
+
+X="$ROOT/release-next.json"
+group='all non-major dependencies'
+eq "release-next: pull requests target release/next" '["release/next"]' "$(jq -c '.baseBranchPatterns' "$X")"
+eq "release-next: one group for every non-major update" '["minor","patch","pin","digest"]' "$(jq -c --arg g "$group" '[.packageRules[] | select(.groupName == $g)][0].matchUpdateTypes' "$X")"
+eq "release-next: no major in the group" 0 "$(jq -r '[.packageRules[] | select(.groupName != null) | .matchUpdateTypes[]? | select(. == "major")] | length' "$X")"
+eq "release-next: only one group" 1 "$(jq -r '[.packageRules[] | select(.groupName != null)] | length' "$X")"
+eq "release-next: security fixes join the group" "$group" "$(jq -r '.vulnerabilityAlerts.groupName' "$X")"
+eq "release-next: security fixes use the group's branch" all-non-major "$(jq -r '.vulnerabilityAlerts.groupSlug' "$X")"
+eq "release-next: the group's branch" all-non-major "$(jq -r --arg g "$group" '[.packageRules[] | select(.groupName == $g)][0].groupSlug' "$X")"
+eq "release-next: does not extend default.json itself (a repository lists both)" null "$(jq -r '.extends' "$X")"
+eq "release-next: no schedule, labels or automerge (the repository decides)" 0 "$(jq -r '[.schedule, .labels, .automerge] | map(select(. != null)) | length' "$X")"
+eq "release-next: no age of its own (default.json sets it)" 0 "$(jq -r '[.. | objects | select(has("minimumReleaseAge"))] | length' "$X")"
 
 eq "renovate.json: extends the preset" true "$(jq -r '.extends | index("github>GravionLabs/ci") != null' "$R")"
 eq "renovate.json: sets no minimum release age of its own" 0 "$(jq -r '[.. | objects | select(has("minimumReleaseAge"))] | length' "$R")"

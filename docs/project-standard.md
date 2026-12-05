@@ -137,7 +137,10 @@ A release of a dependency that is younger than 7 days reaches neither a lockfile
 
 The preset is [`default.json`](../default.json) of this repository: `minimumReleaseAge: '7 days'`, `internalChecksFilter: 'strict'` (a version that is too young is not proposed at all) and `helpers:pinGitHubActionDigests` (every action outside GravionLabs is a commit SHA with the version as a comment). It sets no schedule, labels, groups or automerge: those stay with the repository.
 
-Renovate opens its pull requests against the default branch (no `baseBranchPatterns` in a repository) and keeps at most two open at a time (`prConcurrentLimit: 2` in the preset); `release/next` is for the work of a milestone (owner decision 2026-11-18, GravionLabs/ci#261).
+Renovate keeps at most two pull requests open at a time (`prConcurrentLimit: 2` in the preset). Which branch they target depends on the repository (owner decisions 2026-11-18, GravionLabs/ci#261, and 2026-12-05, GravionLabs/ci#325):
+
+- **Without a release branch:** against the default branch; the repository sets no `baseBranchPatterns`.
+- **With the rolling release branch `release/next`:** the repository also extends [`release-next.json`](../release-next.json): `extends: ['config:recommended', 'github>GravionLabs/ci', 'github>GravionLabs/ci:release-next']`. Its pull requests target `release/next` (`baseBranchPatterns`), so a dependency update reaches `main` with the release and `main` never needs a back-merge into `release/next`; every minor, patch, pin and digest update and every security fix (`vulnerabilityAlerts.groupName`) comes in one pull request, `all non-major dependencies`; majors keep their own. The repository removes its own `groupName` rules (a later rule would split the group again) and keeps its holds (`allowedVersions`, `enabled: false`). Between a release merge and the recreated `release/next` (`gh-release`, `recreate-branch`) Renovate finds no base branch and skips that run.
 
 Exemptions:
 
@@ -145,4 +148,4 @@ Exemptions:
 - **GravionLabs/ci:** exempt in the preset (own code) and kept away from the digest pin (`pinDigests: false`, #287): every repository follows `@v1`, so it needs no rule of its own and a new major is proposed at once.
 - **The helix packages (`@gravionlabs/helix-*`):** exempt in the preset (own code, owner decision 2026-11-18, GravionLabs/ci#253): a package rule for the npm datasource sets `minimumReleaseAge: null`, so an app gets a new helix release at once. No other `@gravionlabs/*` package and no third-party package is exempt. The age of the package manager still applies on install, so an app that follows helix closely exempts the packages there permanently, not with an exact version that is removed again: `minimumReleaseAgeExclude: ['@gravionlabs/helix-*']` in `pnpm-workspace.yaml`. pnpm takes the pattern (verified with pnpm 12.9.1: an excluded name matched by `m*` installs, without the entry the install fails). npm has the same setting for `.npmrc` (`min-release-age-exclude`, present in npm 11.20; the pattern syntax is not verified here).
 
-Check: `bash tests/renovate-preset.test.sh`; the job `Test: Renovate preset` of `ci.yml` also runs `renovate-config-validator --strict` on `default.json` and `renovate.json`.
+Check: `bash tests/renovate-preset.test.sh`; the job `Test: Renovate preset` of `ci.yml` also runs `renovate-config-validator --strict` on `default.json`, `release-next.json` and `renovate.json`.
