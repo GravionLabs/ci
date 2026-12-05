@@ -58,6 +58,8 @@ jobs:
           esac
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       # The site's own lockfile, else the one at the repository root (the site is a workspace member). The
       # packageManager field for pnpm is read from the package.json next to that lockfile.
