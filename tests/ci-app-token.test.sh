@@ -67,5 +67,15 @@ for f in issue-events project-needs; do
   eq "$f.yml: no GH_PAT in the code" 0 "$(grep -v '^ *#' "$W/$f.yml" | grep -c GH_PAT)"
 done
 
+# every app token names its scope (#313): the calling repository and the permissions the job needs
+for file in "$W"/*.yml; do
+  f=$(basename "$file" .yml)
+  steps="$(q '[.. | select(type == "!!map" and has("uses") and (.uses | test("^actions/create-github-app-token@")))] | length' "$file")"
+  [ "$steps" -gt 0 ] || continue
+  eq "$f: every app token has owner" "$steps" "$(q '[.. | select(type == "!!map" and has("uses") and (.uses | test("^actions/create-github-app-token@"))) | select(.with.owner != null)] | length' "$file")"
+  eq "$f: every app token has repositories" "$steps" "$(q '[.. | select(type == "!!map" and has("uses") and (.uses | test("^actions/create-github-app-token@"))) | select(.with.repositories != null)] | length' "$file")"
+  eq "$f: every app token has a permission-* input" "$steps" "$(q '[.. | select(type == "!!map" and has("uses") and (.uses | test("^actions/create-github-app-token@"))) | select(.with | keys | map(select(test("^permission-"))) | length > 0)] | length' "$file")"
+done
+
 echo "$((total - failures))/$total passed"
 [ "$failures" -eq 0 ]
