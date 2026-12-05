@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The shared Renovate presets (#241, #326): default.json holds releases back for 7 days, pins action digests (not those of
-# GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and npm has the same age on install.
+# GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and
+# release-next.json (#327), and npm has the same age on install.
 # Run: bash tests/renovate-preset.test.sh
 set -uo pipefail
 
@@ -46,7 +47,9 @@ eq "release-next: no age of its own (default.json sets it)" 0 "$(jq -r '[.. | ob
 
 eq "renovate.json: extends the preset" true "$(jq -r '.extends | index("github>GravionLabs/ci") != null' "$R")"
 eq "renovate.json: sets no minimum release age of its own" 0 "$(jq -r '[.. | objects | select(has("minimumReleaseAge"))] | length' "$R")"
-eq "renovate.json: pull requests target the default branch" null "$(jq -r '.baseBranchPatterns' "$R")"
+eq "renovate.json: extends release-next.json right after the preset (#327)" '["github>GravionLabs/ci","github>GravionLabs/ci:release-next"]' "$(jq -c '.extends as $e | ($e | index("github>GravionLabs/ci")) as $i | $e[$i:$i + 2]' "$R")"
+eq "renovate.json: no base branch of its own (release-next.json sets release/next)" null "$(jq -r '.baseBranchPatterns // .baseBranches' "$R")"
+eq "renovate.json: no group of its own (it would split the one group)" 0 "$(jq -r '[.. | objects | select(has("groupName"))] | length' "$R")"
 eq "renovate.json: self-references are left alone" false "$(jq -r "$own | .enabled" "$R")"
 
 eq ".npmrc: npm holds releases back for 7 days" "min-release-age=7" "$(grep -E '^min-release-age=' "$ROOT/.npmrc" 2>/dev/null)"

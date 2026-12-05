@@ -318,7 +318,7 @@ jobs:
 
       - name: Test the preset (jq is preinstalled)
         shell: bash
-        # 7 days, strict, digest pins, exemptions; release-next.json (base branch, one group); renovate.json extends default.json; .npmrc has the same age
+        # 7 days, strict, digest pins, exemptions; release-next.json (base branch, one group); renovate.json extends both; .npmrc has the same age
         run: bash tests/renovate-preset.test.sh
 
       - name: Validate the Renovate configuration
