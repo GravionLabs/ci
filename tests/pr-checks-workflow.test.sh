@@ -18,7 +18,7 @@ command -v yq >/dev/null || { echo "yq is required"; exit 1; }
 command -v jq >/dev/null || { echo "jq is required"; exit 1; }
 
 # --- inputs ---
-eq "inputs" 'adr,not-ready-labels,persistence,readiness,release-branch,require-issue,retarget,spec,title' "$(q '.on.workflow_call.inputs | keys | sort | join(",")')"
+eq "inputs" 'adr,not-ready-labels,persistence,readiness,release-branch,require-issue,retarget,spec,title,workflows,workflows-baseline' "$(q '.on.workflow_call.inputs | keys | sort | join(",")')"
 for name in readiness adr spec title persistence require-issue; do
   eq "input $name is a boolean defaulting to true" 'boolean true' "$(q ".on.workflow_call.inputs[\"$name\"] | .type + \" \" + (.default | tostring)")"
 done
@@ -42,7 +42,17 @@ eq "result permissions empty" '{}' "$(qj '.jobs.result.permissions')"
 eq "every job sets permissions" 0 "$(q '[.jobs[] | select(has("permissions") | not)] | length')"
 
 # --- untrusted data and checkout ---
-eq "no checkout" 0 "$(q '[.jobs[].steps[].uses | select(. != null and test("^actions/checkout@"))] | length')"
+# only the workflows job checks out the repository: read-only, no credentials kept
+eq "only the workflows job checks out" 'workflows' "$(q '[.jobs | to_entries[] | select([.value.steps[].uses | select(. != null and test("^actions/checkout@"))] | length > 0) | .key] | join(",")')"
+eq "the checkout keeps no credentials" 'false' "$(q '.jobs.workflows.steps[0].with["persist-credentials"]')"
+eq "workflows job is read-only" '{"contents":"read"}' "$(qj '.jobs.workflows.permissions')"
+eq "workflows input is a boolean defaulting to false" 'boolean false' "$(q '.on.workflow_call.inputs.workflows | .type + " " + (.default | tostring)')"
+eq "workflows baseline default" '.github/workflows-baseline.json' "$(q '.on.workflow_call.inputs["workflows-baseline"].default')"
+eq "changes permissions" '{"pull-requests":"read"}' "$(qj '.jobs.changes.permissions')"
+eq "changes runs only with the input" 'inputs.workflows' "$(q '.jobs.changes.if')"
+eq "workflows job waits for changes" 'changes' "$(q '.jobs.workflows.needs')"
+eq "workflows job skips without a change under .github/" "inputs.workflows && needs.changes.outputs.workflows == 'true'" "$(q '.jobs.workflows.if')"
+eq "workflows job uses the workflows action" 'GravionLabs/ci/pr-checks/workflows@v1' "$(q '.jobs.workflows.steps[1].uses')"
 eq "no run script expands an expression" 0 "$(q '[.jobs[].steps[].run | select(. != null and test("\$\{\{"))] | length')"
 eq "no title/body expressions" 0 "$(grep -cE '\$\{\{[^}]*github\.event\.(issue|pull_request|comment)\.(title|body)' "$WF")"
 
@@ -70,6 +80,8 @@ eq "caller turns readiness on" 'true' "$(cq '.jobs.pr-checks.with.readiness')"
 eq "caller keeps adr off" 'false' "$(cq '.jobs.pr-checks.with.adr')"
 eq "caller keeps spec off" 'false' "$(cq '.jobs.pr-checks.with.spec')"
 eq "caller keeps persistence off" 'false' "$(cq '.jobs.pr-checks.with.persistence')"
+# the workflows job stays off here until the release carries pr-checks/workflows (a v1 caller reads the action at @v1)
+eq "caller keeps workflows off" 'false' "$(cq '.jobs.pr-checks.with.workflows')"
 
 script=$(q '.jobs.result.steps[0].run')
 aggregate() { NEEDS="$1" bash -c "$script" >/dev/null 2>&1; echo $?; }

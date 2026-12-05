@@ -773,6 +773,7 @@ Reusable workflow with the pull request checks of a repository. Call it from a w
 - **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. Needs `contents: read`, `issues: read`, `pull-requests: read`.
 - **`spec`** (input `spec`): runs [`pr-checks/spec`](#pr-checksspec). It reads `governance.specMap` and `governance.specMode` from `.agents/config.json` of the **base** branch; without a map it is skipped green with a notice. For each map entry (glob to spec path or list of spec paths) with a changed file under the glob but none of its specs changed, `specMode: warn` (default) writes a warning annotation and the summary and passes, `require` fails. A line `no spec change needed` in the PR body turns the failure into a warning, named in the summary. Tests and `.md` files under the globs are not counted. Needs `contents: read`, `pull-requests: read`.
 - **`title`** (input `title`): runs [`pr-checks/title`](#pr-checkstitle). The PR title, read through the API (so also after an `edited` event), must match `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+`. It must agree with the commits (`pulls/<nr>/commits`): if a commit has `!` after its type or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer the title needs `!`, and if a commit is `feat:` the title must be `feat`. A PR into the default branch from a branch other than `release/**` (hotfix) also needs every commit to be a Conventional Commit (merge commits are ignored; the API lists at most 250 commits). Release PRs from `release/**` and merge-back PRs (head is the default branch) of the same repository are exempt; a fork branch with such a name is checked. Needs `pull-requests: read`.
+- **`workflows`** (input `workflows`, default `false`; job `changes` decides): runs [`pr-checks/workflows`](#pr-checksworkflows) when the pull request changes a file under `.github/`; skipped otherwise.
 - **`persistence`** (input `persistence`): runs [`pr-checks/persistence`](#pr-checkspersistence). Fails a PR whose added lines install background persistence (scheduled tasks, Run keys, autostart, services, LaunchAgents, systemd timers, cron) or whose installer scripts start a script host; a file that references an accepted ADR with `persistence-allowed: <path>` passes. Needs `contents: read`, `pull-requests: read`.
 - **`result`**, named **`PR checks`**: needs every job, runs always, fails when a job failed or was cancelled and passes on skipped jobs. **This is the only check a ruleset requires**; job names may change, this one must not.
 
@@ -825,7 +826,7 @@ jobs:
 
 > The check name that reaches the ruleset is `<caller job id or name> / PR checks`; keep the caller job id `pr-checks` in every repository so the name is the same everywhere.
 
-This repository's own caller is `.github/workflows/pr-checks-caller.yml`: `title` and `readiness` run, `adr` and `spec` are off.
+This repository's own caller is `.github/workflows/pr-checks-caller.yml`: `title` and `readiness` run, `adr`, `spec`, `persistence` and `workflows` are off (`workflows` follows with the release that carries `pr-checks/workflows`; the baseline is `.github/workflows-baseline.json`).
 
 Tests: `node --test "tests/pr-checks/*.test.mjs"` and `bash tests/pr-checks-workflow.test.sh` (needs `yq` and `jq`); the `test-pr-checks` job of `ci.yml` runs both and runs the action against the pull request.
 
@@ -898,6 +899,30 @@ Needs `contents: read`, `pull-requests: read`. This repository's own caller keep
 | Name    | Description                                       | Required | Default             |
 |---------|---------------------------------------------------|----------|---------------------|
 | `token` | Token with contents and pull-requests read access | No       | ${{ github.token }} |
+<!-- /action-docs:inputs -->
+
+### `pr-checks/workflows`
+
+Lints the workflows and actions of a repository with `actionlint` (shellcheck off, as in the `actionlint` job of `ci.yml`) and `zizmor` (offline, so the result depends on the files only) and compares the findings with a **baseline** (a ratchet, skill `ratchet`). Findings are counted per `<file>:<rule>` (zizmor: its rule name, actionlint: `actionlint:<kind>`), never per line, so unrelated edits do not make the baseline stale.
+
+- **New finding or higher count:** the check fails. Fix it; an entry added to the baseline needs the sign-off of the owner.
+- **Fixed finding that is still in the baseline:** the check fails too; remove it from the baseline in the same change.
+- **Missing baseline:** the check fails and says how to create it: run the action once with `init: true` (writes `.github/workflows-baseline.json`) and commit the file (`{}` when the workflows are clean).
+- **Intended findings** (for example the `GravionLabs/ci@v1` self-references of ci) belong in `.github/zizmor.yml` of the repository with a reason, not in the baseline; the file is honored.
+- The tools run in pinned versions (`zizmor-version`, `actionlint-version` with the SHA-256 of the release archive). The job of the repository needs a checkout before the action, with `persist-credentials: false`.
+
+In `pr-checks.yml` the job `workflows` (input `workflows`, **default `false`**: a repository switches it on once it has its baseline; input `workflows-baseline` names another file) runs the action only when the pull request changes a file under `.github/` (the job `changes` reads the file list through the API); otherwise the job is skipped and `PR checks` stays green. Needs `contents: read` (and `pull-requests: read` for `changes`). This is the only job of `pr-checks.yml` that checks out the repository; it runs on `pull_request`, so a fork PR gets a read-only token and no secret.
+
+Tests: `node --test "tests/pr-checks/workflows.test.mjs"` (rules and entry point) and `bash tests/pr-checks-workflow.test.sh` (jobs, permissions, checkout).
+
+<!-- action-docs:inputs source="pr-checks/workflows/action.yml" -->
+| Name                 | Description                                                                    | Required | Default                                                          |
+|----------------------|--------------------------------------------------------------------------------|----------|------------------------------------------------------------------|
+| `baseline`           | Baseline file (JSON, `<file>:<rule>` -> count) relative to the repository root | No       | .github/workflows-baseline.json                                  |
+| `zizmor-version`     | Version of zizmor installed with pipx                                          | No       | 1.32.0                                                           |
+| `actionlint-version` | Version of actionlint (the checksum below belongs to the default)              | No       | 1.7.12                                                           |
+| `actionlint-sha256`  | SHA-256 of actionlint_<version>_linux_amd64.tar.gz                             | No       | 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 |
+| `init`               | Write the baseline from the current findings instead of checking (first setup) | No       | false                                                            |
 <!-- /action-docs:inputs -->
 
 ### `issues/conventions`
@@ -2089,7 +2114,9 @@ SHA without the full version comment. Renovate raises SHA and comment together (
 `default.json` is the shared Renovate preset: `extends: ['config:recommended', 'github>GravionLabs/ci']`. It holds a
 release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`), pins action digests (not those of
 `GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and `GravionLabs/ci` itself from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
-they target the default branch, so a repository sets no `baseBranchPatterns`. pnpm and npm have their own setting for installs
+they target the default branch, so a repository without a release branch sets no `baseBranchPatterns`. A repository that
+works on `release/next` also extends `release-next.json` (`github>GravionLabs/ci:release-next`, #326): its pull requests
+target `release/next`, all non-major updates and security fixes come in one pull request, majors in their own. pnpm and npm have their own setting for installs
 (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml`, `min-release-age=7` in `.npmrc`). How a repository adopts it and
 how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age).
 

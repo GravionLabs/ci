@@ -1,0 +1,78 @@
+name: PR workflows
+description: >-
+  Lints `.github/workflows/` with actionlint and zizmor and compares the findings with a baseline (a ratchet): a new
+  finding fails, a finding that was fixed must leave the baseline in the same change. Findings are counted per
+  `<file>:<rule>` (no line numbers). The `.github/zizmor.yml` of the repository is honored. Needs a checkout of the
+  repository in the job before it (with `persist-credentials: false`); the tools are installed in pinned versions and
+  zizmor runs offline, so the result depends on the files only.
+
+inputs:
+  baseline:
+    description: Baseline file (JSON, `<file>:<rule>` -> count) relative to the repository root
+    required: false
+    default: .github/workflows-baseline.json
+  zizmor-version:
+    description: Version of zizmor installed with pipx
+    required: false
+    default: 1.32.0
+  actionlint-version:
+    description: Version of actionlint (the checksum below belongs to the default)
+    required: false
+    default: 1.7.12
+  actionlint-sha256:
+    description: SHA-256 of actionlint_<version>_linux_amd64.tar.gz
+    required: false
+    default: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  init:
+    description: Write the baseline from the current findings instead of checking (first setup)
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Install actionlint and zizmor
+      shell: bash
+      env:
+        ZIZMOR_VERSION: ${{ inputs.zizmor-version }}
+        ACTIONLINT_VERSION: ${{ inputs.actionlint-version }}
+        ACTIONLINT_SHA256: ${{ inputs.actionlint-sha256 }}
+        TOOLS: ${{ runner.temp }}/workflows-tools
+      run: |
+        set -euo pipefail
+        mkdir -p "$TOOLS"
+        curl -fsSL --retry 3 -o "$TOOLS/actionlint.tar.gz" \
+          "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        echo "${ACTIONLINT_SHA256}  $TOOLS/actionlint.tar.gz" | sha256sum --check --strict -
+        tar -xzf "$TOOLS/actionlint.tar.gz" -C "$TOOLS" actionlint
+        pipx install "zizmor==${ZIZMOR_VERSION}"
+    - name: Lint the workflows
+      id: lint
+      shell: bash
+      env:
+        TOOLS: ${{ runner.temp }}/workflows-tools
+        OUT: ${{ runner.temp }}/workflows-lint
+      run: |
+        set -uo pipefail
+        mkdir -p "$OUT"
+        # Findings are the result, not the exit code (--no-exit-codes). --offline: the baseline must not change when an
+        # advisory appears; the online audits stay in the github-workflow-lint skill.
+        zizmor --offline --no-progress --no-exit-codes --format json . > "$OUT/zizmor.json"
+        zizmor_status=$?
+        # shellcheck is off, as in the actionlint job of ci.yml: its findings depend on the runner image.
+        "$TOOLS/actionlint" -shellcheck= -format '{{json .}}' > "$OUT/actionlint.json"
+        [ "$zizmor_status" -eq 0 ] || { echo "::error::zizmor failed with status $zizmor_status"; exit 1; }
+        [ -s "$OUT/actionlint.json" ] || echo '[]' > "$OUT/actionlint.json"
+        echo "out=$OUT" >> "$GITHUB_OUTPUT"
+    - name: Compare with the baseline
+      shell: bash
+      env:
+        OUT: ${{ steps.lint.outputs.out }}
+        BASELINE: ${{ inputs.baseline }}
+        INIT: ${{ inputs.init }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        extra=()
+        [ "$INIT" = "true" ] && extra+=(--init)
+        node "$ACTION_PATH/check.mjs" --zizmor "$OUT/zizmor.json" --actionlint "$OUT/actionlint.json" --baseline "$BASELINE" "${extra[@]}"

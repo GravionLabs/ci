@@ -1,5 +1,7 @@
 name: CI
 
+permissions: {}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -15,6 +17,8 @@ jobs:
   test-determine-version:
     name: 'Test: determine-version'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       semver: ${{ steps.version.outputs.semver }}
       major: ${{ steps.version.outputs.major }}
@@ -22,6 +26,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0       # required by GitVersion
+          persist-credentials: false
 
       - name: Run determine-version
         id: version
@@ -32,6 +37,15 @@ jobs:
 
       - name: Validate outputs
         shell: bash
+        env:
+          V_SEMVER: ${{ steps.version.outputs.semver }}
+          V_MAJOR_MINOR_PATCH: ${{ steps.version.outputs.major-minor-patch }}
+          V_MAJOR: ${{ steps.version.outputs.major }}
+          V_MINOR: ${{ steps.version.outputs.minor }}
+          V_PATCH: ${{ steps.version.outputs.patch }}
+          V_PYTHON_VERSION: ${{ steps.version.outputs.python-version }}
+          V_NUGET_VERSION: ${{ steps.version.outputs.nuget-version }}
+          V_DOCKER_VERSION: ${{ steps.version.outputs.docker-version }}
         run: |
           ERRORS=0
           check() {
@@ -42,14 +56,14 @@ jobs:
               echo "$1: $2"
             fi
           }
-          check semver             "${{ steps.version.outputs.semver }}"
-          check major-minor-patch  "${{ steps.version.outputs.major-minor-patch }}"
-          check major              "${{ steps.version.outputs.major }}"
-          check minor              "${{ steps.version.outputs.minor }}"
-          check patch              "${{ steps.version.outputs.patch }}"
-          check python-version     "${{ steps.version.outputs.python-version }}"
-          check nuget-version      "${{ steps.version.outputs.nuget-version }}"
-          check docker-version     "${{ steps.version.outputs.docker-version }}"
+          check semver             "$V_SEMVER"
+          check major-minor-patch  "$V_MAJOR_MINOR_PATCH"
+          check major              "$V_MAJOR"
+          check minor              "$V_MINOR"
+          check patch              "$V_PATCH"
+          check python-version     "$V_PYTHON_VERSION"
+          check nuget-version      "$V_NUGET_VERSION"
+          check docker-version     "$V_DOCKER_VERSION"
           [ $ERRORS -eq 0 ] || exit 1
 
       - name: Test GitVersion release/next increment
@@ -67,6 +81,16 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Workflow checkouts set persist-credentials
+        shell: bash
+        run: bash tests/checkout-credentials.test.sh
+
+      - name: Run steps take inputs and event data through env
+        shell: bash
+        run: bash tests/workflow-run-expressions.test.sh
 
       - name: Self-references are @v<major> of the next release
         shell: bash
@@ -103,6 +127,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Unit tests (fake gh)
         shell: bash
@@ -152,6 +178,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
@@ -210,6 +238,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -228,6 +258,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -261,6 +293,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install syft
         uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
@@ -276,6 +310,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Unit tests
         shell: bash
@@ -294,6 +330,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -301,7 +339,7 @@ jobs:
 
       - name: Test the preset (jq is preinstalled)
         shell: bash
-        # 7 days, strict, digest pins, exemptions; renovate.json extends it; .npmrc has the same age
+        # 7 days, strict, digest pins, exemptions; release-next.json (base branch, one group); renovate.json extends default.json; .npmrc has the same age
         run: bash tests/renovate-preset.test.sh
 
       - name: Validate the Renovate configuration
@@ -309,7 +347,7 @@ jobs:
         env:
           # An exact version that was older than 7 days when it was set; raise it by hand.
           RENOVATE_VERSION: 44.224.2
-        run: npx --yes --package="renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict default.json renovate.json
+        run: npx --yes --package="renovate@${RENOVATE_VERSION}" -- renovate-config-validator --strict default.json release-next.json renovate.json
 
   test-github-project:
     name: 'Test: github-project skill'
@@ -318,6 +356,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -341,6 +381,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0       # required by GitVersion
+          # The release job pushes the version tag and the changelog commit with the checkout credentials.
+          persist-credentials: true
 
       - name: Check CI app
         id: app
@@ -356,6 +398,11 @@ jobs:
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: read
 
       # The major tag is protected by a ruleset (#249): only the CI app may move it, so the release cannot go on without it.
       - name: Require CI app

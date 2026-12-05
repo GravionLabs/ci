@@ -1,0 +1,54 @@
+# zizmor configuration of GravionLabs/ci (read by `zizmor .` and by pr-checks/workflows).
+# Every exception below names its reason. zizmor matches an entry by file name, so `action.yml` covers every composite
+# action of the repository (a path such as `dotnet/build/action.yml` does not match).
+rules:
+  dangerous-triggers:
+    ignore:
+      # pull_request_target is needed to add fork and Dependabot pull requests to the project and to sync Needs with the
+      # PROJECT_TOKEN. issues.yml never checks out or runs pull request code and reads titles and bodies through the API
+      # only (tests/issues-workflow.test.sh); the caller grants `permissions: {}` at the top and `issues: write` on the job
+      # and passes only PROJECT_TOKEN, not `secrets: inherit`.
+      - issue-events.yml
+
+  secrets-inherit:
+    ignore:
+      # release-branch-caller.yml calls the reusable workflow of this same repository (release-branch.yml), which needs
+      # CI_APP_ID, CI_APP_PRIVATE_KEY and PROJECT_TOKEN. It runs on push to release/** only: no fork code and no
+      # pull_request_target.
+      - release-branch-caller.yml
+
+  self-repository:
+    ignore:
+      # These workflows run the actions and reusable workflows of the commit under test (`./versioning/...`,
+      # `./.github/workflows/...`), the form that tests/*-workflow.test.sh and the callers' docs use.
+      - ci.yml
+      - issue-events.yml
+      - pr-checks-caller.yml
+      - project-needs.yml
+      - release-branch-caller.yml
+
+  unpinned-uses:
+    ignore:
+      # `GravionLabs/ci/...@v1` is the moving major tag of this repository. AGENTS.md ("Self-references follow the major
+      # tag", tests/self-references.test.sh) requires it: a caller on @v1 then runs the actions of the same line, and
+      # `v1` is protected by the ruleset `major tags` (only the CI app moves it). Third-party actions are pinned to a
+      # commit SHA (tests/pinned-actions.test.sh) and never appear here.
+      - angular-package.yml
+      - deploy-pages.yml
+      - docker-package.yml
+      - issues.yml
+      - node-package.yml
+      - nuget-package.yml
+      - pr-checks.yml
+      - python-package.yml
+      - release-branch.yml
+      - sync-wiki.yml
+      - tauri-app.yml
+      - action.yml
+
+  template-injection:
+    ignore:
+      # Composite actions only (no workflow of ci has one left): the expressions are `inputs.*` and `steps.*.outputs.*`
+      # set by the workflow that calls the action, so they carry the trust of that workflow file, not event data. Moving
+      # them to `env:` touches 12 actions whose unquoted glob arguments rely on word splitting; follow-up of #318.
+      - action.yml
