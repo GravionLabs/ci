@@ -113,12 +113,18 @@ jobs:
       - name: Choose the build version
         id: build
         shell: bash
+        env:
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
+          SEMVER: ${{ steps.version.outputs.semver }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          if [ "${{ github.ref }}" = "refs/heads/${{ github.event.repository.default_branch }}" ] && [ "${{ github.event_name }}" = "push" ]; then
-            echo "version=${{ steps.version.outputs.semver }}" >> "$GITHUB_OUTPUT"
+          if [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ] && [ "$EVENT_NAME" = "push" ]; then
+            echo "version=$SEMVER" >> "$GITHUB_OUTPUT"
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
-            echo "version=0.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "version=0.0.$RUN_NUMBER" >> "$GITHUB_OUTPUT"
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -242,9 +248,11 @@ jobs:
       - name: Prepare the draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.determine-version.outputs.semver }}"
-          repo="${{ github.repository }}"
+          tag="v$SEMVER"
+          repo="$REPO"
           # The API lists drafts too (a tag lookup does not always find them).
           state=$(gh api --paginate "repos/$repo/releases" --jq ".[] | select(.tag_name == \"$tag\") | .draft" | head -n 1)
           if [ "$state" = "false" ]; then
@@ -265,9 +273,11 @@ jobs:
       - name: Pin the updater URLs to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.determine-version.outputs.semver }}"
-          repo="${{ github.repository }}"
+          tag="v$SEMVER"
+          repo="$REPO"
           # A failing lookup (draft not found) must not look like "no latest.json".
           names=$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')
           if ! printf '%s\n' "$names" | grep -qx 'latest.json'; then
@@ -286,9 +296,11 @@ jobs:
       - name: Checksum the release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.determine-version.outputs.semver }}"
-          repo="${{ github.repository }}"
+          tag="v$SEMVER"
+          repo="$REPO"
           # Outside the checkout: a caller repository may have its own assets/ directory, and its files must
           # never end up in SHA256SUMS or the attestation.
           work=$(mktemp -d "$RUNNER_TEMP/release.XXXXXX")
@@ -311,9 +323,11 @@ jobs:
         if: ${{ inputs.sbom }}
         env:
           GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.determine-version.outputs.semver }}"
-          gh release upload "$tag" "$RUNNER_TEMP/sbom.spdx.json" --clobber --repo "${{ github.repository }}"
+          tag="v$SEMVER"
+          gh release upload "$tag" "$RUNNER_TEMP/sbom.spdx.json" --clobber --repo "$REPO"
       # Attestations need a public repository (or a plan that supports them for private ones); private callers
       # keep SHA256SUMS and skip the attestation.
       - name: Attest the build provenance
@@ -325,12 +339,14 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ needs.determine-version.outputs.semver }}"
+          tag="v$SEMVER"
           # A version with a pre-release label (0.1.0-beta.28) is a pre-release, not the "latest" release.
           if [[ "$tag" == *-* ]]; then prerelease="--prerelease"; else prerelease="--prerelease=false"; fi
           gh release edit "$tag" --notes-file RELEASE_NOTES.md --draft=false "$prerelease" \
-            --title "$tag" --repo "${{ github.repository }}"
+            --title "$tag" --repo "$REPO"
       # After a merged release/<x.y> PR: safety net that closes the delivered issues still open ("Shipped in v...").
       - uses: GravionLabs/ci/versioning/close-release-issues@v1
         continue-on-error: true
@@ -441,6 +457,9 @@ jobs:
         env:
           OUTPUT: CHANGELOG.generated.md
       - name: Commit the changelog
+        env:
+          SEMVER: ${{ needs.determine-version.outputs.semver }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           # An empty result must never replace the existing changelog.
           if ! grep -q '^### ' CHANGELOG.generated.md; then
@@ -455,6 +474,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.md
-          git commit -m "chore: update the changelog for v${{ needs.determine-version.outputs.semver }} [skip ci]"
-          git pull --rebase origin "${{ github.event.repository.default_branch }}"
-          git push origin "HEAD:${{ github.event.repository.default_branch }}"
+          git commit -m "chore: update the changelog for v$SEMVER [skip ci]"
+          git pull --rebase origin "$DEFAULT_BRANCH"
+          git push origin "HEAD:$DEFAULT_BRANCH"

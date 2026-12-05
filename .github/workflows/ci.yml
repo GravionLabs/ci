@@ -1,5 +1,7 @@
 name: CI
 
+permissions: {}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -15,6 +17,8 @@ jobs:
   test-determine-version:
     name: 'Test: determine-version'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       semver: ${{ steps.version.outputs.semver }}
       major: ${{ steps.version.outputs.major }}
@@ -33,6 +37,15 @@ jobs:
 
       - name: Validate outputs
         shell: bash
+        env:
+          V_SEMVER: ${{ steps.version.outputs.semver }}
+          V_MAJOR_MINOR_PATCH: ${{ steps.version.outputs.major-minor-patch }}
+          V_MAJOR: ${{ steps.version.outputs.major }}
+          V_MINOR: ${{ steps.version.outputs.minor }}
+          V_PATCH: ${{ steps.version.outputs.patch }}
+          V_PYTHON_VERSION: ${{ steps.version.outputs.python-version }}
+          V_NUGET_VERSION: ${{ steps.version.outputs.nuget-version }}
+          V_DOCKER_VERSION: ${{ steps.version.outputs.docker-version }}
         run: |
           ERRORS=0
           check() {
@@ -43,14 +56,14 @@ jobs:
               echo "$1: $2"
             fi
           }
-          check semver             "${{ steps.version.outputs.semver }}"
-          check major-minor-patch  "${{ steps.version.outputs.major-minor-patch }}"
-          check major              "${{ steps.version.outputs.major }}"
-          check minor              "${{ steps.version.outputs.minor }}"
-          check patch              "${{ steps.version.outputs.patch }}"
-          check python-version     "${{ steps.version.outputs.python-version }}"
-          check nuget-version      "${{ steps.version.outputs.nuget-version }}"
-          check docker-version     "${{ steps.version.outputs.docker-version }}"
+          check semver             "$V_SEMVER"
+          check major-minor-patch  "$V_MAJOR_MINOR_PATCH"
+          check major              "$V_MAJOR"
+          check minor              "$V_MINOR"
+          check patch              "$V_PATCH"
+          check python-version     "$V_PYTHON_VERSION"
+          check nuget-version      "$V_NUGET_VERSION"
+          check docker-version     "$V_DOCKER_VERSION"
           [ $ERRORS -eq 0 ] || exit 1
 
       - name: Test GitVersion release/next increment
@@ -74,6 +87,10 @@ jobs:
       - name: Workflow checkouts set persist-credentials
         shell: bash
         run: bash tests/checkout-credentials.test.sh
+
+      - name: Run steps take inputs and event data through env
+        shell: bash
+        run: bash tests/workflow-run-expressions.test.sh
 
       - name: Self-references are @v<major> of the next release
         shell: bash
