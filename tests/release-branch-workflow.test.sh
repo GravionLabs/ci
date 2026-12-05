@@ -47,7 +47,7 @@ APP="$S[] | select(.id == \"app-token\")"
 app_uses=$(q "$APP | .uses")
 if [[ "$app_uses" =~ ^actions/create-github-app-token@[0-9a-f]{40}$ ]] && grep -qE "uses: actions/create-github-app-token@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$" "$WF"; then ok "app token action pinned by SHA with a version comment"; else fail "app token action pinned ($app_uses)"; fi
 eq "app token only with the secrets" "steps.app.outputs.present == 'true'" "$(q "$APP | .if")"
-eq "app token wiring" 'app-id=${{ secrets.CI_APP_ID }},private-key=${{ secrets.CI_APP_PRIVATE_KEY }}' "$(q "$APP | .with | to_entries | map(.key + \"=\" + .value) | sort | join(\",\")")"
+eq "app token wiring" 'app-id=${{ secrets.CI_APP_ID }},owner=${{ github.repository_owner }},permission-contents=read,permission-issues=write,permission-pull-requests=write,private-key=${{ secrets.CI_APP_PRIVATE_KEY }},repositories=${{ github.event.repository.name }}' "$(q "$APP | .with | to_entries | map(.key + \"=\" + .value) | sort | join(\",\")")"
 eq "action order" 'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510,GravionLabs/ci/versioning/release-pr@v1,GravionLabs/ci/versioning/close-merged-issues@v1,GravionLabs/ci/project/needs@v1' \
   "$(q "[$S[].uses | select(. != null)] | join(\",\")")"
 eq "release-pr token is the app token only" '${{ steps.app-token.outputs.token }}' "$(q "$S[] | select(.uses == \"GravionLabs/ci/versioning/release-pr@v1\") | .with.token")"

@@ -377,6 +377,11 @@ jobs:
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: read
 
       # The major tag is protected by a ruleset (#249): only the CI app may move it, so the release cannot go on without it.
       - name: Require CI app

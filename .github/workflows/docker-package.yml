@@ -212,6 +212,11 @@ jobs:
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: read
 
       - name: Require CI app
         if: ${{ (inputs.update-changelog || inputs.recreate-branch != '') && steps.app.outputs.present != 'true' }}
