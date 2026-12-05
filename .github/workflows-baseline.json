@@ -18,7 +18,6 @@
   ".github/workflows/release-branch-caller.yml:self-repository": 1,
   ".github/workflows/release-branch.yml:unpinned-uses": 3,
   ".github/workflows/sync-wiki.yml:unpinned-uses": 1,
-  ".github/workflows/sync-wiki.yml:unpinned-uses": 1,
   ".github/workflows/tauri-app.yml:template-injection": 11,
   ".github/workflows/tauri-app.yml:unpinned-uses": 8,
   "docker/publish/action.yml:template-injection": 8,
