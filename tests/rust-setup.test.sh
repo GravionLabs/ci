@@ -38,6 +38,13 @@ eq "key has os, image and version" "key=Linux-ubuntu24-v1" "$(keyrun Linux ubunt
 eq "key differs per image" "key=Linux-ubuntu22-v1" "$(keyrun Linux ubuntu22 v1)"
 eq "key without ImageOS" "key=Linux-unknown-v2" "$(keyrun Linux '' v2)"
 
+# the cargo cache: saved by default, restored only with cache-save: 'false'
+eq "cache-save decides whether the cargo cache is saved" '${{ inputs.cache-save }}' "$(q '.runs.steps[] | select(.uses != null and (.uses | test("rust-cache"))) | .with["save-if"]')"
+for f in rust/setup/action.yml rust/ci/action.yml; do
+  eq "$f saves the cargo cache by default" true "$(yq -r '.inputs["cache-save"].default' "$ROOT/$f")"
+done
+eq "rust/ci forwards cache-save to rust/setup" '${{ inputs.cache-save }}' "$(yq -r '.runs.steps[] | select(.uses != null and (.uses | test("rust/setup"))) | .with["cache-save"]' "$ROOT/rust/ci/action.yml")"
+
 # the package list script, run for real
 step=$(q '.runs.steps[] | select(.id == "apt") | .run')
 run() { local out; out=$(mktemp); TAURI=$1 EXTRA=$2 GITHUB_OUTPUT=$out bash -c "$step"; cat "$out"; rm -f "$out"; }
