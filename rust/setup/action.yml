@@ -18,6 +18,10 @@ inputs:
     description: 'Cache cargo builds with Swatinem/rust-cache'
     required: false
     default: 'true'
+  cache-save:
+    description: "Save the cargo cache at the end of the job. 'false' only restores it, for example on pull requests, so that they do not fill the 10 GB of caches of the repository."
+    required: false
+    default: 'true'
   cache-key:
     description: 'Extra cache key, for example the matrix target when several jobs share a runner OS'
     required: false
@@ -132,4 +136,5 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         key: ${{ inputs.cache-key }}
+        save-if: ${{ inputs.cache-save }}
         workspaces: ${{ inputs.workspaces }}

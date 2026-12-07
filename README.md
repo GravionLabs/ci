@@ -1035,7 +1035,7 @@ Test: `bash tests/project-reopen-status.test.sh` (stub `gh` with a GraphQL fixtu
 
 ### `rust/setup`
 
-Installs the Rust toolchain (the repository's `rust-toolchain.toml`, or an explicit `toolchain`, or stable), adds components and targets, and caches cargo builds with `Swatinem/rust-cache`. With `tauri-linux-deps: 'true'` it installs the Linux system libraries that Tauri 2 needs (webkit2gtk 4.1). The Linux packages (Tauri libraries plus `linux-packages`) come from a GitHub Actions cache (`awalsh128/cache-apt-pkgs-action`, SHA-pinned) keyed by package list and a version string made of `runner.os`, the runner image (`ImageOS`, for example `ubuntu24`) and `apt-cache-version`, so ubuntu-22.04 and ubuntu-24.04 do not share a cache; the mirror is used only on a cache miss. The apt index is refreshed before the cache step (a stale index of the runner image makes the mirror answer 404 for replaced package versions), and the packages are checked afterwards with `dpkg -s`: when one is missing (an empty cache from a failed install), they are installed directly. To bust the cache, change `apt-cache-version` (for example `v2`). On a cache hit the packages are restored without running their install scripts (`execute_install_scripts: false`): fine for `-dev` libraries, but a `linux-packages` entry that needs its postinst script would break only on a hit. Other runners skip the step.
+Installs the Rust toolchain (the repository's `rust-toolchain.toml`, or an explicit `toolchain`, or stable), adds components and targets, and caches cargo builds with `Swatinem/rust-cache`. With `cache-save: 'false'` (for example `${{ github.event_name != 'pull_request' }}`) the cache is only restored: a pull request reads the caches of its base branch, and its own copies would push those out of the repository's 10 GB. With `tauri-linux-deps: 'true'` it installs the Linux system libraries that Tauri 2 needs (webkit2gtk 4.1). The Linux packages (Tauri libraries plus `linux-packages`) come from a GitHub Actions cache (`awalsh128/cache-apt-pkgs-action`, SHA-pinned) keyed by package list and a version string made of `runner.os`, the runner image (`ImageOS`, for example `ubuntu24`) and `apt-cache-version`, so ubuntu-22.04 and ubuntu-24.04 do not share a cache; the mirror is used only on a cache miss. The apt index is refreshed before the cache step (a stale index of the runner image makes the mirror answer 404 for replaced package versions), and the packages are checked afterwards with `dpkg -s`: when one is missing (an empty cache from a failed install), they are installed directly. To bust the cache, change `apt-cache-version` (for example `v2`). On a cache hit the packages are restored without running their install scripts (`execute_install_scripts: false`): fine for `-dev` libraries, but a `linux-packages` entry that needs its postinst script would break only on a hit. Other runners skip the step.
 
 **Usage:**
 
@@ -1048,17 +1048,18 @@ Installs the Rust toolchain (the repository's `rust-toolchain.toml`, or an expli
 **Inputs**
 
 <!-- action-docs:inputs source="rust/setup/action.yml" -->
-| Name                | Description                                                                                                                                                 | Required | Default        |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|----------------|
-| `toolchain`         | Toolchain to install (stable, 1.94.1, ...). Leave empty to use rust-toolchain.toml of the repository, or stable when there is none.                         | No       |                |
-| `components`        | Comma-separated components (for example rustfmt,clippy). Added to those of rust-toolchain.toml.                                                             | No       | rustfmt,clippy |
-| `targets`           | Comma-separated extra targets (for example aarch64-unknown-linux-gnu)                                                                                       | No       |                |
-| `cache`             | Cache cargo builds with Swatinem/rust-cache                                                                                                                 | No       | true           |
-| `cache-key`         | Extra cache key, for example the matrix target when several jobs share a runner OS                                                                          | No       |                |
-| `workspaces`        | Cargo workspaces for the cache (rust-cache syntax, e.g. ". -> target"). Empty uses the repository root.                                                     | No       |                |
-| `tauri-linux-deps`  | Install the system libraries Tauri 2 needs on Linux runners (webkit2gtk 4.1 and friends). Ignored on other runners.                                         | No       | false          |
-| `linux-packages`    | Space-separated extra apt packages to install on Linux runners (for example libgtk-layer-shell-dev), besides the Tauri libraries. Ignored on other runners. | No       |                |
-| `apt-cache-version` | Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again.                 | No       | v1             |
+| Name                | Description                                                                                                                                                         | Required | Default        |
+|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|----------------|
+| `toolchain`         | Toolchain to install (stable, 1.94.1, ...). Leave empty to use rust-toolchain.toml of the repository, or stable when there is none.                                 | No       |                |
+| `components`        | Comma-separated components (for example rustfmt,clippy). Added to those of rust-toolchain.toml.                                                                     | No       | rustfmt,clippy |
+| `targets`           | Comma-separated extra targets (for example aarch64-unknown-linux-gnu)                                                                                               | No       |                |
+| `cache`             | Cache cargo builds with Swatinem/rust-cache                                                                                                                         | No       | true           |
+| `cache-save`        | Save the cargo cache at the end of the job. 'false' only restores it, for example on pull requests, so that they do not fill the 10 GB of caches of the repository. | No       | true           |
+| `cache-key`         | Extra cache key, for example the matrix target when several jobs share a runner OS                                                                                  | No       |                |
+| `workspaces`        | Cargo workspaces for the cache (rust-cache syntax, e.g. ". -> target"). Empty uses the repository root.                                                             | No       |                |
+| `tauri-linux-deps`  | Install the system libraries Tauri 2 needs on Linux runners (webkit2gtk 4.1 and friends). Ignored on other runners.                                                 | No       | false          |
+| `linux-packages`    | Space-separated extra apt packages to install on Linux runners (for example libgtk-layer-shell-dev), besides the Tauri libraries. Ignored on other runners.         | No       |                |
+| `apt-cache-version` | Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again.                         | No       | v1             |
 <!-- /action-docs:inputs -->
 
 ---
@@ -1078,20 +1079,21 @@ Runs `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings` and 
 **Inputs**
 
 <!-- action-docs:inputs source="rust/ci/action.yml" -->
-| Name                | Description                                                                                                                                 | Required | Default |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
-| `toolchain`         | Toolchain (empty: rust-toolchain.toml, else stable)                                                                                         | No       |         |
-| `working-directory` | Directory of the Cargo workspace                                                                                                            | No       | .       |
-| `exclude`           | Space-separated crates to leave out of clippy and test (for example a Tauri crate that needs system libraries)                              | No       |         |
-| `packages`          | Space-separated crates to check instead of the whole workspace. Takes precedence over exclude.                                              | No       |         |
-| `run-fmt`           | Run cargo fmt --check                                                                                                                       | No       | true    |
-| `run-clippy`        | Run cargo clippy with -D warnings                                                                                                           | No       | true    |
-| `run-tests`         | Run cargo test                                                                                                                              | No       | true    |
-| `all-features`      | Pass --all-features to clippy and test                                                                                                      | No       | false   |
-| `locked`            | Pass --locked to clippy and test (fail when Cargo.lock needs an update)                                                                     | No       | true    |
-| `tauri-linux-deps`  | Install the Tauri system libraries on Linux (needed when a Tauri crate is checked)                                                          | No       | false   |
-| `linux-packages`    | Space-separated extra apt packages to install on Linux runners, besides the Tauri libraries                                                 | No       |         |
-| `apt-cache-version` | Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again. | No       | v1      |
+| Name                | Description                                                                                                                                                         | Required | Default |
+|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
+| `toolchain`         | Toolchain (empty: rust-toolchain.toml, else stable)                                                                                                                 | No       |         |
+| `working-directory` | Directory of the Cargo workspace                                                                                                                                    | No       | .       |
+| `exclude`           | Space-separated crates to leave out of clippy and test (for example a Tauri crate that needs system libraries)                                                      | No       |         |
+| `packages`          | Space-separated crates to check instead of the whole workspace. Takes precedence over exclude.                                                                      | No       |         |
+| `run-fmt`           | Run cargo fmt --check                                                                                                                                               | No       | true    |
+| `run-clippy`        | Run cargo clippy with -D warnings                                                                                                                                   | No       | true    |
+| `run-tests`         | Run cargo test                                                                                                                                                      | No       | true    |
+| `all-features`      | Pass --all-features to clippy and test                                                                                                                              | No       | false   |
+| `locked`            | Pass --locked to clippy and test (fail when Cargo.lock needs an update)                                                                                             | No       | true    |
+| `cache-save`        | Save the cargo cache at the end of the job. 'false' only restores it, for example on pull requests, so that they do not fill the 10 GB of caches of the repository. | No       | true    |
+| `tauri-linux-deps`  | Install the Tauri system libraries on Linux (needed when a Tauri crate is checked)                                                                                  | No       | false   |
+| `linux-packages`    | Space-separated extra apt packages to install on Linux runners, besides the Tauri libraries                                                                         | No       |         |
+| `apt-cache-version` | Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again.                         | No       | v1      |
 <!-- /action-docs:inputs -->
 
 ---
