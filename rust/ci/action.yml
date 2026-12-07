@@ -38,6 +38,10 @@ inputs:
     description: 'Pass --locked to clippy and test (fail when Cargo.lock needs an update)'
     required: false
     default: 'true'
+  cache-save:
+    description: "Save the cargo cache at the end of the job. 'false' only restores it, for example on pull requests, so that they do not fill the 10 GB of caches of the repository."
+    required: false
+    default: 'true'
   tauri-linux-deps:
     description: 'Install the Tauri system libraries on Linux (needed when a Tauri crate is checked)'
     required: false
@@ -58,6 +62,7 @@ runs:
       uses: GravionLabs/ci/rust/setup@v1
       with:
         toolchain: ${{ inputs.toolchain }}
+        cache-save: ${{ inputs.cache-save }}
         tauri-linux-deps: ${{ inputs.tauri-linux-deps }}
         linux-packages: ${{ inputs.linux-packages }}
         apt-cache-version: ${{ inputs.apt-cache-version }}
