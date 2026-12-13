@@ -4,7 +4,7 @@ import run from '../../pr-checks/readiness/run.mjs';
 import {
   closingRefs,
   isReleaseBranch,
-  isRenovatePr,
+  isDependencyBotPr,
   parseLabels,
   readinessProblems,
 } from '../../pr-checks/readiness/readiness.mjs';
@@ -68,13 +68,19 @@ describe('parseLabels', () => {
   });
 });
 
-describe('isRenovatePr', () => {
+describe('isDependencyBotPr', () => {
   const pr = (ref, head, base = 'o/r') => ({ head: { ref, repo: { full_name: head } }, base: { repo: { full_name: base } } });
   it('needs a renovate/** branch in the same repository', () => {
-    assert.equal(isRenovatePr(pr('renovate/npm-zod', 'o/r')), true);
-    assert.equal(isRenovatePr(pr('renovate/npm-zod', 'x/r')), false);
-    assert.equal(isRenovatePr(pr('feat/renovate/x', 'o/r')), false);
-    assert.equal(isRenovatePr({ head: { ref: 'renovate/x', repo: null }, base: { repo: { full_name: 'o/r' } } }), false);
+    assert.equal(isDependencyBotPr(pr('renovate/npm-zod', 'o/r')), true);
+    assert.equal(isDependencyBotPr(pr('renovate/npm-zod', 'x/r')), false);
+    assert.equal(isDependencyBotPr(pr('feat/renovate/x', 'o/r')), false);
+    assert.equal(isDependencyBotPr({ head: { ref: 'renovate/x', repo: null }, base: { repo: { full_name: 'o/r' } } }), false);
+  });
+
+  it('needs a dependabot/** branch in the same repository (#352)', () => {
+    assert.equal(isDependencyBotPr(pr('dependabot/npm_and_yarn/zod-4.1.0', 'o/r')), true);
+    assert.equal(isDependencyBotPr(pr('dependabot/npm_and_yarn/zod-4.1.0', 'x/r')), false);
+    assert.equal(isDependencyBotPr(pr('feat/dependabot/x', 'o/r')), false);
   });
 });
 
@@ -167,6 +173,18 @@ describe('run', () => {
     const h = harness({ body: '', head: 'renovate/npm-zod-vulnerability' });
     await run({ ...h, inputs: inputs() });
     assert.deepEqual(h.calls.failed, []);
+  });
+
+  it('exempts Dependabot PRs of this repository from require-issue (#352)', async () => {
+    const h = harness({ body: '', head: 'dependabot/docker_compose/images-3d791e87b5' });
+    await run({ ...h, inputs: inputs() });
+    assert.deepEqual(h.calls.failed, []);
+  });
+
+  it('does not exempt a dependabot/** branch of a fork (#352)', async () => {
+    const h = harness({ body: '', head: 'dependabot/x', headRepo: 'evil/r' });
+    await run({ ...h, inputs: inputs() });
+    assert.match(h.calls.failed[0], /closes no issue/);
   });
 
   it('does not exempt a renovate/** branch of a fork', async () => {

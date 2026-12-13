@@ -198,14 +198,25 @@ describe('run', () => {
     });
     await run(h);
     assert.deepEqual(h.calls.failed, []);
-    assert.match(h.calls.summary, /pnpm-workspace\.yaml: Renovate branch `renovate\/vite-6\.x`/);
+    assert.match(h.calls.summary, /pnpm-workspace\.yaml: dependency update branch `renovate\/vite-6\.x`/);
     assert.equal(h.calls.notices.length, 1);
+  });
+
+  it('passes a matched path without an ADR on a Dependabot branch (#352)', async () => {
+    const h = harness({
+      config: { governance: { adrPaths: ['pnpm-workspace.yaml'], adrDir: 'docs/adr' } },
+      head: { ref: 'dependabot/npm_and_yarn/vite-6.4.6' },
+      files: [file('pnpm-workspace.yaml')],
+    });
+    await run(h);
+    assert.deepEqual(h.calls.failed, []);
+    assert.match(h.calls.summary, /dependency update branch `dependabot\/npm_and_yarn\/vite-6\.4\.6`/);
   });
 
   it('keeps failing a matched path on another branch and on a renovate/ branch of a fork', async () => {
     const config = { governance: { adrPaths: ['pnpm-workspace.yaml'], adrDir: 'docs/adr' } };
     const fork = { name: 'r', full_name: 'fork/r', owner: { login: 'fork' } };
-    for (const head of [{ ref: 'chore/settings' }, { ref: 'renovate/vite-6.x', repo: fork }]) {
+    for (const head of [{ ref: 'chore/settings' }, { ref: 'renovate/vite-6.x', repo: fork }, { ref: 'dependabot/x', repo: fork }]) {
       const h = harness({ config, head, files: [file('pnpm-workspace.yaml')] });
       await run(h);
       assert.match(h.calls.failed[0], /pnpm-workspace\.yaml/, head.ref);
