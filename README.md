@@ -602,6 +602,7 @@ steps:
 | `base`           | Base branch of the release PR; defaults to the repository default branch                        | No       |                     |
 | `token`          | GitHub token used for the gh CLI (a PAT, see the description)                                   | No       | ${{ github.token }} |
 | `dry-run`        | Print the title, body and the action that would be taken without changing anything              | No       | false               |
+| `auto-merge`     | Enable auto-merge (merge commit) on the release PR; a failure is a warning                      | No       | false               |
 <!-- /action-docs:inputs -->
 
 Test: `GITHUB_REPOSITORY=<owner/repo> RELEASE_BRANCH=release/<x.y> DRY_RUN=true bash versioning/release-pr/release-pr.sh` (`GH_TOKEN` set); unit tests: `bash tests/versioning.test.sh`.
@@ -892,11 +893,11 @@ Tests: `node --test "tests/pr-checks/*.test.mjs"` and `bash tests/pr-checks-work
 Fails when a pull request closes no issue (release, Renovate and Dependabot PRs exempt) or closes an issue that is not ready: it carries a not-ready label or is blocked by an issue that is still open. Run it on `pull_request`; needs `issues: read` and `pull-requests: read`. The PR body is read through the API, so an edit after the event is seen.
 
 <!-- action-docs:inputs source="pr-checks/readiness/action.yml" -->
-| Name               | Description                                                                                                                                | Required | Default                         |
-|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
-| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                        | No       | needs-refinement,needs-decision |
+| Name               | Description                                                                                                                                                 | Required | Default                         |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
+| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                                         | No       | needs-refinement,needs-decision |
 | `require-issue`    | Fail when the PR body closes no issue; PRs from release/** branches and renovate/** or dependabot/** branches of this repository are exempt (true or false) | No       | true                            |
-| `token`            | Token with issues and pull-requests read access                                                                                            | No       | ${{ github.token }}             |
+| `token`            | Token with issues and pull-requests read access                                                                                                             | No       | ${{ github.token }}             |
 <!-- /action-docs:inputs -->
 
 ### `pr-checks/title`
