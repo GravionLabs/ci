@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.26.0] — 2026-12-13
+
+### Features
+- **release-pr**: The release PR merges itself once its checks pass (#347) (#348)
+
+
 ## [1.25.0] — 2026-12-13
 
 ### Documentation
