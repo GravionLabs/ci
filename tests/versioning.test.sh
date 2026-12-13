@@ -678,6 +678,38 @@ for b in next 1.5; do
   has "release/$b: Closes line" "Closes #42" "$out"
 done
 
+echo "# release-pr: auto-merge (#347)"
+am_fixture() {
+  setup; fix repo-view-o_r '{"defaultBranchRef":{"name":"main"}}'
+  fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":2,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}}'
+  fix pr-list '[{"number":7,"title":"fix: a","author":{"login":"al"},"body":"Closes #42","mergedAt":"2026-02-01T00:00:00Z"}]'
+  fix pr-view-7 '{"title":"old","body":"old"}'
+}
+am_fixture
+out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+[ "$code" = 0 ] && ok "off: exit 0" || fail "off: exit $code"
+hasnt "off by default: no merge call" "pr merge" "$log"
+am_fixture
+out=$(RELEASE_BRANCH=release/next AUTO_MERGE=true bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+[ "$code" = 0 ] && ok "on: exit 0" || fail "on: exit $code"
+has "on: enables auto-merge with a merge commit" "gh pr merge 7 -R o/r --auto --merge" "$log"
+has "on: says so" "Auto-merge enabled on PR #7" "$out"
+am_fixture; echo "Pull request is in clean status" > "$GH_FIX/pr-merge-7.fail"
+out=$(RELEASE_BRANCH=release/next AUTO_MERGE=true bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+[ "$code" = 0 ] && ok "clean status: exit 0" || fail "clean status: exit $code"
+has "clean status: warns when the direct merge fails too" "::warning::auto-merge could not be enabled on PR #7" "$out"
+am_fixture; echo "Auto merge is not allowed for this repository" > "$GH_FIX/pr-merge-7.fail"
+out=$(RELEASE_BRANCH=release/next AUTO_MERGE=true bash "$RELEASE_PR" 2>&1); code=$?
+[ "$code" = 0 ] && ok "not allowed: exit 0" || fail "not allowed: exit $code"
+has "not allowed: warning names the reason" "Auto merge is not allowed" "$out"
+am_fixture
+out=$(RELEASE_BRANCH=release/next AUTO_MERGE=true DRY_RUN=true bash "$RELEASE_PR" 2>&1); log=$(cat "$GH_LOG")
+has "dry run: says it would enable auto-merge" "would enable auto-merge" "$out"
+hasnt "dry run: no merge call" "pr merge" "$log"
+am_fixture
+out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1)
+hasnt "off: no auto-merge line" "Auto-merge" "$out"
+
 echo
 echo "$((total - failures))/$total passed"
 [ "$failures" = 0 ]
