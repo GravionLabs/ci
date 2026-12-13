@@ -6,6 +6,17 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.25.0] — 2026-12-13
+
+### Documentation
+- AGENTS.md fits the 8000-character budget and CI checks it (#336) (#346)
+
+
+### Features
+- **pr-checks**: The ADR check skips Renovate pull requests (#234) (#343)
+- **project**: Set the squash commit title to the PR title (#294) (#344)
+
+
 ## [1.24.0] — 2026-12-07
 
 ### Features
