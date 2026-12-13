@@ -108,7 +108,7 @@ const notFound = () => Object.assign(new Error('Not Found'), { status: 404 });
 const CONFIG = { governance: { adrPaths: ['src/**'], adrDir: 'docs/adr' } };
 
 /** Fake github-script objects. `contents` maps `ref:path` to text, a directory listing array, or an Error. */
-function harness({ config = CONFIG, labels = [], body = '', files = [], contents = {}, issues = {}, filesError } = {}) {
+function harness({ config = CONFIG, labels = [], body = '', files = [], contents = {}, issues = {}, filesError, head = {} } = {}) {
   const calls = { failed: [], notices: [], summary: '' };
   const summary = {
     addHeading: () => summary,
@@ -126,7 +126,12 @@ function harness({ config = CONFIG, labels = [], body = '', files = [], contents
       rest: {
         pulls: {
           get: async () => ({
-            data: { body, labels: labels.map((name) => ({ name })), base: { ref: 'base' }, head: { sha: 'sha', repo: { name: 'r', owner: { login: 'o' } } } },
+            data: {
+              body,
+              labels: labels.map((name) => ({ name })),
+              base: { ref: 'base', repo: { full_name: 'o/r' } },
+              head: { ref: 'feat/x', sha: 'sha', repo: { name: 'r', full_name: 'o/r', owner: { login: 'o' } }, ...head },
+            },
           }),
           listFiles: () => {},
         },
@@ -183,6 +188,40 @@ describe('run', () => {
     await run(h);
     assert.match(h.calls.failed[0], /src\/a\.cs/);
     assert.doesNotMatch(h.calls.failed[0], /README\.md/);
+  });
+
+  it('passes a matched path without an ADR on a Renovate branch and names the branch', async () => {
+    const h = harness({
+      config: { governance: { adrPaths: ['pnpm-workspace.yaml'], adrDir: 'docs/adr' } },
+      head: { ref: 'renovate/vite-6.x' },
+      files: [file('pnpm-workspace.yaml'), file('pnpm-lock.yaml')],
+    });
+    await run(h);
+    assert.deepEqual(h.calls.failed, []);
+    assert.match(h.calls.summary, /pnpm-workspace\.yaml: Renovate branch `renovate\/vite-6\.x`/);
+    assert.equal(h.calls.notices.length, 1);
+  });
+
+  it('keeps failing a matched path on another branch and on a renovate/ branch of a fork', async () => {
+    const config = { governance: { adrPaths: ['pnpm-workspace.yaml'], adrDir: 'docs/adr' } };
+    const fork = { name: 'r', full_name: 'fork/r', owner: { login: 'fork' } };
+    for (const head of [{ ref: 'chore/settings' }, { ref: 'renovate/vite-6.x', repo: fork }]) {
+      const h = harness({ config, head, files: [file('pnpm-workspace.yaml')] });
+      await run(h);
+      assert.match(h.calls.failed[0], /pnpm-workspace\.yaml/, head.ref);
+    }
+  });
+
+  it('keeps the needs-decision rule on a Renovate branch', async () => {
+    const h = harness({
+      head: { ref: 'renovate/vite-6.x' },
+      body: 'Closes #7',
+      files: [file('src/a.cs')],
+      issues: { 7: { labels: [{ name: 'needs-decision' }] } },
+    });
+    await run(h);
+    assert.match(h.calls.failed[0], /#7 has the label `needs-decision`/);
+    assert.doesNotMatch(h.calls.failed[0], /although the PR touches/);
   });
 
   it('passes when nothing matches and no decision issue is closed', async () => {
