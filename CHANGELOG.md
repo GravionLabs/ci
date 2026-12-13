@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.27.0] — 2026-12-13
+
+### Features
+- **pr-checks**: Dependabot pull requests are exempt like Renovate (#352) (#353)
+
+
 ## [1.26.0] — 2026-12-13
 
 ### Features
