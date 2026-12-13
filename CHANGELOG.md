@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.28.1] — 2026-12-13
+
+### Documentation
+- **pages**: Document pages.yml and SITE_BASE for Astro (#339) (#356)
+
+
 ## [1.28.0] — 2026-12-13
 
 ### Features
