@@ -1,6 +1,9 @@
 # Reusable workflow for pushes to a release branch (callers trigger it on push to `release/**`; this file has no triggers of its own).
 # One job, three steps in order:
-# 1. versioning/release-pr keeps the PR release/<x.y> -> default branch open and current (never merges).
+# 1. versioning/release-pr keeps the PR release/<x.y> -> default branch open and current. With auto-merge (input
+#    auto-merge, or the variable RELEASE_AUTO_MERGE of the caller's organization or repository set to true) it enables
+#    GitHub auto-merge (merge commit), so the PR merges once its required checks pass; the app token then gets
+#    contents: write. A repository without "Allow auto-merge" gets a warning and the PR waits for a person.
 # 2. versioning/close-merged-issues closes the open issues merged into the branch (output closed). The inputs label and
 #    project-status are deprecated no-ops kept for one major: a caller that sets them gets a warning, not a failure.
 # 3. project/needs syncs the project field Needs of the issues closed in this run, with parents and dependents
@@ -57,6 +60,11 @@ on:
         type: boolean
         required: false
         default: false
+      auto-merge:
+        description: 'Enable auto-merge (merge commit) on the release PR; also on when the variable RELEASE_AUTO_MERGE is true'
+        type: boolean
+        required: false
+        default: false
     secrets:
       CI_APP_ID:
         description: 'ID of the GitHub App GravionLabs CI; with CI_APP_PRIVATE_KEY the release PR is created with an installation token, so its required checks run'
@@ -102,7 +110,8 @@ jobs:
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
-          permission-contents: read
+          # merging the release PR needs contents: write
+          permission-contents: ${{ (inputs.auto-merge || vars.RELEASE_AUTO_MERGE == 'true') && 'write' || 'read' }}
           permission-issues: write
           permission-pull-requests: write
 
@@ -120,6 +129,7 @@ jobs:
           base: ${{ inputs.base }}
           token: ${{ steps.app-token.outputs.token }}
           dry-run: ${{ inputs.dry-run }}
+          auto-merge: ${{ inputs.auto-merge || vars.RELEASE_AUTO_MERGE == 'true' }}
 
       - name: Warn about deprecated inputs
         if: inputs.label != '' || inputs.project-status != ''

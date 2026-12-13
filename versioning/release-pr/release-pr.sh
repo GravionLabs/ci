@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Env: GH_TOKEN, GITHUB_REPOSITORY, RELEASE_BRANCH; optional BASE, DRY_RUN=true
+# Env: GH_TOKEN, GITHUB_REPOSITORY, RELEASE_BRANCH; optional BASE, DRY_RUN=true, AUTO_MERGE=true
 set -euo pipefail
 
 REPO="${GITHUB_REPOSITORY:?}"
 BRANCH="${RELEASE_BRANCH:?}"
 BASE="${BASE:-}"
 DRY_RUN="${DRY_RUN:-false}"
+AUTO_MERGE="${AUTO_MERGE:-false}"
 
 if ! [[ "$BRANCH" =~ ^release/([0-9]+\.[0-9]+|next)$ ]]; then
   echo "$BRANCH is not a release/<x.y> or release/next branch; nothing to do."
@@ -60,9 +61,11 @@ if [ "$DRY_RUN" = true ]; then
   if [ -n "$existing" ]; then echo "would update PR #$existing"; else echo "would create PR $BRANCH -> $BASE"; fi
   echo "title: $title"
   echo "$body"
+  if [ "$AUTO_MERGE" = true ]; then echo "would enable auto-merge (merge commit)"; fi
   exit 0
 fi
 
+url=""
 file=$(mktemp)
 printf '%s\n' "$body" > "$file"
 if [ -z "$existing" ]; then
@@ -75,5 +78,22 @@ else
   else
     gh pr edit "$existing" -R "$REPO" --title "$title" --body-file "$file" >/dev/null
     echo "Updated PR #$existing"
+  fi
+fi
+
+# Auto-merge (#347): GitHub merges the release PR with a merge commit once its required checks pass. A failure to
+# enable it (the repository does not allow auto-merge, the token may not merge) is a warning: the PR stays open
+# for a person, as without auto-merge.
+if [ "$AUTO_MERGE" = true ]; then
+  number="${existing:-${url##*/}}"
+  if [ -z "$number" ]; then
+    echo "::warning::auto-merge: the number of the release PR is unknown; merge it by hand."
+  elif err=$(gh pr merge "$number" -R "$REPO" --auto --merge 2>&1 >/dev/null); then
+    echo "Auto-merge enabled on PR #$number (merge commit)."
+  elif grep -qi "clean status" <<<"$err" && gh pr merge "$number" -R "$REPO" --merge >/dev/null 2>&1; then
+    # nothing left to wait for: GitHub refuses auto-merge on a PR that can merge now
+    echo "Merged PR #$number (merge commit): its checks had already passed."
+  else
+    echo "::warning::auto-merge could not be enabled on PR #$number: $(tr "\n" " " <<<"$err")"
   fi
 fi
