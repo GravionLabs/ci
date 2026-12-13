@@ -1,4 +1,4 @@
-import { closingRefs } from '../readiness/readiness.mjs';
+import { closingRefs, isRenovatePr } from '../readiness/readiness.mjs';
 import {
   classifyFiles,
   matchPaths,
@@ -72,8 +72,10 @@ export default async function run({ github, context, core }) {
     }
   }
 
+  // A Renovate pull request is a dependency update: the matched paths need no ADR, everything else still applies.
+  const renovate = isRenovatePr(pr);
   if (adrFiles.length === 0) {
-    if (matched.length) {
+    if (matched.length && !renovate) {
       problems.push(
         `No added or changed ${governance.adrDir}/*.md although the PR touches ${governance.adrPaths.join(', ')}: ${matched.join(', ')}`,
       );
@@ -112,5 +114,6 @@ export default async function run({ github, context, core }) {
 
   if (problems.length) return fail();
   if (adrFiles.length) return summary(`ADR present: ${adrFiles.join(', ')}`);
+  if (matched.length) return skip(`No ADR required for ${matched.join(', ')}: Renovate branch \`${pr.head.ref}\`.`);
   return summary('No ADR required: no matched path, no closed issue with `needs-decision`.');
 }

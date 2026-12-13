@@ -580,6 +580,58 @@ Idempotent. Run it after `create-version-tag`; the `release` job of this reposit
 
 Test: `bash tests/move-major-tag.test.sh`.
 
+### `versioning/release-pr`
+
+Keeps the pull request `release: <x.y>` (`release: next` for `release/next`) from a `release/<x.y>` or `release/next` branch to the default branch open and current; run it on every push to `release/**` (`release-branch.yml` does). It creates the PR when none is open and otherwise refreshes title and body: the PRs merged into the branch since it left the base (a reused branch name does not pull in the PRs of its earlier life) and one `Closes #n` line per issue they reference. Other branches, and branches not ahead of the base, are left alone. It never merges or closes, and an unchanged PR stays untouched.
+
+> **Prerequisite:** `permissions: contents: read`, `pull-requests: write`. Pass a PAT or the CI app token as `token`: a PR created with the `GITHUB_TOKEN` triggers no `pull_request` workflows, so its required checks never run.
+
+```yaml
+steps:
+  - uses: GravionLabs/ci/versioning/release-pr@v1
+    with:
+      token: ${{ steps.app-token.outputs.token }}
+```
+
+**Inputs**
+
+<!-- action-docs:inputs source="versioning/release-pr/action.yml" -->
+| Name             | Description                                                                                     | Required | Default             |
+|------------------|-------------------------------------------------------------------------------------------------|----------|---------------------|
+| `release-branch` | Release branch (release/<x.y> or release/next); defaults to the ref that triggered the workflow | No       |                     |
+| `base`           | Base branch of the release PR; defaults to the repository default branch                        | No       |                     |
+| `token`          | GitHub token used for the gh CLI (a PAT, see the description)                                   | No       | ${{ github.token }} |
+| `dry-run`        | Print the title, body and the action that would be taken without changing anything              | No       | false               |
+<!-- /action-docs:inputs -->
+
+Test: `GITHUB_REPOSITORY=<owner/repo> RELEASE_BRANCH=release/<x.y> DRY_RUN=true bash versioning/release-pr/release-pr.sh` (`GH_TOKEN` set); unit tests: `bash tests/versioning.test.sh`.
+
+### `versioning/close-release-issues`
+
+Run it in the release job of the push to the default branch, after `gh-release` (which calls it by default, input `close-issues`, `continue-on-error`). When the pushed commit is the merge of a `release/*` PR, it closes as completed, with a "Shipped in v…" comment, every open issue referenced by `Closes|Fixes|Resolves #n` in the PRs merged into that release branch and in the release PR, the open sub-issues of those issues, and parents labeled `pbi` or `feature` whose sub-issues are all closed (repeating upwards; `epic` never, parents in other repositories are skipped). Any other commit is a no-op; a second run changes nothing. It removes the label `merged` from every issue it closes and from referenced issues that are already closed (errors ignored).
+
+> **Prerequisite:** `permissions: contents: read`, `issues: write`, `pull-requests: read`; without them the call from `gh-release` only warns.
+
+```yaml
+steps:
+  - uses: GravionLabs/ci/versioning/close-release-issues@v1
+    with:
+      version: ${{ needs.determine-version.outputs.semver }}
+```
+
+**Inputs**
+
+<!-- action-docs:inputs source="versioning/close-release-issues/action.yml" -->
+| Name      | Description                                                               | Required | Default             |
+|-----------|---------------------------------------------------------------------------|----------|---------------------|
+| `version` | Released version without prefix (e.g. 1.2.0); used in the closing comment | No       |                     |
+| `label`   | Label set by mark-merged-issues; removed from the closed issues           | No       | merged              |
+| `token`   | GitHub token used for the gh CLI                                          | No       | ${{ github.token }} |
+| `dry-run` | Print what would be closed without closing anything                       | No       | false               |
+<!-- /action-docs:inputs -->
+
+Test against a finished release: `GITHUB_REPOSITORY=<owner/repo> GITHUB_SHA=<release merge commit> DRY_RUN=true ASSUME_OPEN=true bash versioning/close-release-issues/close.sh` (`GH_TOKEN` set).
+
 ### `versioning/mark-merged-issues`
 
 > **Deprecated:** replaced by [`versioning/close-merged-issues`](#versioningclose-merged-issues), which closes the issues at merge instead of labelling them. It prints a `::warning::` when used and will be removed in the next major.
@@ -587,6 +639,11 @@ Test: `bash tests/move-major-tag.test.sh`.
 On every push to a `release/*` branch (incl. `release/next`), labels the open issues delivered to it with `merged` and comments once. `close-release-issues` removes the label when the release lands.
 
 With `project-status` set (e.g. `In release`), the project items of the labelled issues also get that Status. The status is applied to the whole labelled set of the run, including issues labelled earlier, so a manually chosen Status may be overwritten; items already `Done` or already at that Status are skipped. A project without a Status option of that name gets one warning. Project failures only warn and never fail the job.
+
+- **Delivered issues:** `Closes|Fixes|Resolves #n` in the PRs merged into the branch since it left the base, plus `Closes…` and `Refs #n` footer lines in the commit messages of `base...branch`; pull requests and closed issues are skipped. Parents labeled `pbi` or `feature` (same repository) whose open sub-issues all carry the label get it too, repeating upwards; an `epic` never.
+- The label is created with `gh label create --force`; the comment reads `Merged into <branch>; closes when the release lands on <base>.` Already labelled issues are left alone. Missing permissions or API failures only warn (exit 0).
+- `dry-run` prints `would label #n` and `would set #n to <status> in <project>`. The output `labelled` holds the issues newly labelled in the run.
+- Test: `GITHUB_REPOSITORY=<owner/repo> RELEASE_BRANCH=release/next DRY_RUN=true [PROJECT_STATUS='In release' PROJECT_TOKEN=<pat>] bash versioning/mark-merged-issues/mark.sh` (`GH_TOKEN` set); unit tests: `bash tests/versioning.test.sh`.
 
 > **Prerequisite:** `permissions: contents: read`, `issues: write`, `pull-requests: read`. The project API needs `project-token`: a classic PAT with scope `project` (fine-grained tokens cannot access user-owned projects). Without project access the step warns once and does not fail.
 
@@ -636,7 +693,7 @@ On every push to a `release/*` branch (incl. `release/next`), closes the open is
 
 - **Closing references:** `Closes`, `Fixes` and `Resolves #n` in the bodies of the PRs merged into the branch since it left the base, and in the footer lines of the commit messages of `base...branch` (not the subject line). `Refs #n` never closes: partial deliveries use it with `## Not delivered`. Pull requests and issues closed as not planned (or as duplicate) are skipped.
 - **Already closed as completed** (for example by the delivery scripts right after the merge): a PBI or Bug without a milestone gets the release milestone, by the rule below; the comment is posted when the issue has none starting with ``Merged into `<branch>` ``; `merged` is removed; parents are checked and closed. An issue that already has a milestone (open or closed) and that comment is left alone. When its comments cannot be read, it is skipped with a warning. A dry run prints `would set …`, `would comment on #<n>: …` and `would remove merged from #<n>`. Such issues appear in `milestoned` (when set), never in `closed`.
-- **Parents** labeled `pbi` or `feature` (same repository) whose sub-issues are all closed are closed too, repeating upwards; an `epic` never.
+- **Parents** labeled `pbi` or `feature` (same repository) whose sub-issues are all closed are closed too, repeating upwards; an `epic` never. An open sub-issue in another repository blocks.
 - **Release milestone:** the open milestone with the lowest `M<nnn>` number (`M007` < `M007.1` < `M008`); when no `M<nnn>` milestone is open, the lowest open legacy `x.y.z` version. Each closed issue labeled `pbi` or `bug` gets it before the comment, so the comment names it. An issue with an open milestone keeps it (a closed one is replaced); epics, features, objectives and `release-test` issues are never changed. None open: warning `no open milestone, #<n> left without`, the issue is still closed. A dry run prints `would set <milestone> on #<n>`.
 - The label `merged` (set by `mark-merged-issues`) is removed from every issue it closes, so issues labelled before are closed on the first run through the same references.
 - Idempotent: the comment is written only after the close succeeded and never when the issue already has one, so a rerun closes and comments nothing. Missing permissions only warn (exit 0).
@@ -770,7 +827,7 @@ Test: `bash tests/close-milestones.test.sh` (fake `gh`).
 Reusable workflow with the pull request checks of a repository. Call it from a workflow on `pull_request`; it checks out no code and runs with `permissions: {}` at the top and the least per job.
 
 - **`readiness`** (input `readiness`): runs [`pr-checks/readiness`](#pr-checksreadiness). The PR body must close at least one issue (`Closes|Fixes|Resolves #n`; PRs from `release/**` are exempt, input `require-issue`), and each closed issue must have none of the `not-ready-labels` and no open "blocked by" issue. The job summary lists every problem.
-- **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. Needs `contents: read`, `issues: read`, `pull-requests: read`.
+- **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. A PR from a `renovate/**` branch of this repository is a dependency update: its matched paths need no ADR and the summary names the branch (the `needs-decision` rule still applies). Needs `contents: read`, `issues: read`, `pull-requests: read`.
 - **`spec`** (input `spec`): runs [`pr-checks/spec`](#pr-checksspec). It reads `governance.specMap` and `governance.specMode` from `.agents/config.json` of the **base** branch; without a map it is skipped green with a notice. For each map entry (glob to spec path or list of spec paths) with a changed file under the glob but none of its specs changed, `specMode: warn` (default) writes a warning annotation and the summary and passes, `require` fails. A line `no spec change needed` in the PR body turns the failure into a warning, named in the summary. Tests and `.md` files under the globs are not counted. Needs `contents: read`, `pull-requests: read`.
 - **`title`** (input `title`): runs [`pr-checks/title`](#pr-checkstitle). The PR title, read through the API (so also after an `edited` event), must match `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+`. It must agree with the commits (`pulls/<nr>/commits`): if a commit has `!` after its type or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer the title needs `!`, and if a commit is `feat:` the title must be `feat`. A PR into the default branch from a branch other than `release/**` (hotfix) also needs every commit to be a Conventional Commit (merge commits are ignored; the API lists at most 250 commits). Release PRs from `release/**` and merge-back PRs (head is the default branch) of the same repository are exempt; a fork branch with such a name is checked. Needs `pull-requests: read`.
 - **`workflows`** (input `workflows`, default `false`; job `changes` decides): runs [`pr-checks/workflows`](#pr-checksworkflows) when the pull request changes a file under `.github/`; skipped otherwise.
@@ -854,7 +911,7 @@ Fails when the pull request title is not a Conventional Commit, contradicts the 
 
 ### `pr-checks/adr`
 
-Fails when a pull request touches `governance.adrPaths` (or closes an issue labelled `needs-decision`) without an added or changed ADR in `governance.adrDir`, or adds an ADR without a valid `Status:` line or with a number already used on the base branch. A renamed file counts by its new name; a deleted ADR does not count. Config is read from the base branch through the API; without `governance.adrPaths` the action is skipped green. Needs `contents: read`, `issues: read`, `pull-requests: read`.
+Fails when a pull request touches `governance.adrPaths` (or closes an issue labelled `needs-decision`) without an added or changed ADR in `governance.adrDir`, or adds an ADR without a valid `Status:` line or with a number already used on the base branch. A renamed file counts by its new name; a deleted ADR does not count. A pull request from a `renovate/**` branch of this repository (never a fork) is a dependency update: it needs no ADR for an `adrPaths` match and the summary names the head branch; the `needs-decision` rule and the checks of new ADRs still apply. Config is read from the base branch through the API; without `governance.adrPaths` the action is skipped green. Needs `contents: read`, `issues: read`, `pull-requests: read`.
 
 Limits: glob patterns support `**`, `*` and `?` but not `{a,b}` or `[...]` (such a pattern never matches). `governance.adrDir` is required once `governance.adrPaths` is set. The Status rule needs a `Status:` line; a `## Status` heading does not count.
 
@@ -960,6 +1017,8 @@ steps:
 | `token`             | Token with issues write access                                                                                                                         | No       | ${{ github.token }}       |
 <!-- /action-docs:inputs -->
 
+Invalid JSON or a non-array value in `required-sections` fails with `Invalid required-sections JSON`. Code: `issues/conventions/conventions.mjs` (pure rules) and `run.mjs` (API calls).
+
 Test: `node --test "issues/conventions/*.test.mjs"` (quote the glob: Node 24 treats a bare directory as a file); Node 21+).
 
 ### `project/needs`
@@ -969,6 +1028,7 @@ Keeps the project field `Needs` current by running `Sync-ProjectNeeds.ps1` of th
 - **Event mode (`mode: event`):** syncs the issue of the event plus its parent. Issue events: `labeled`, `unlabeled`, `closed`, `reopened`, `milestoned`, `demilestoned` (the field `Current`); dependents are synced too on `closed`, `reopened` and when the label `merged` is added or removed. Pull requests (`pull_request`, or `pull_request_target`): the issue number is the leading number of the head branch after an optional `<prefix>/` (`feat/63-x`, `63-x`); a branch without one logs a notice and does nothing.
 - **Full mode (`mode: full`):** syncs every item of the calling repository; `schedule` and `workflow_dispatch` events without a mode do this too.
 - **Project mode (`mode: project`):** syncs every item of the project regardless of repository (items are read without the `q=repo:` filter; sub-issue, blocker and pull request lookups use each item's own repository). Wins over `issues`.
+- **Reads and `Current`:** REST only (project items with their fields; `sub_issues`, `dependencies/*` and `pulls` only where the item summaries announce data), so no GraphQL budget is used; `mode: full` reads only the calling repository's items (`q=repo:`). The sync also keeps the single-select field `Current` (`Yes` on the items of the current milestone of their repository; milestones are read once per repository).
 - **Security:** nothing is checked out; the script is read from the action's own repository ref, the calling repository and PR code are never checked out, and event data (head ref, label) reaches the script through the environment only.
 - **Token:** classic PAT with the scope `project`, plus `repo` for a private repository; a user-owned project is not writable with the `GITHUB_TOKEN`. The step works in a job with `permissions: {}`. No token: one warning, green step.
 
@@ -1003,7 +1063,7 @@ Test: `bash tests/project-needs.test.sh` (stub `pwsh`, no network).
 
 ### `project/reopen-status`
 
-Sets the project field `Status` of the item of a reopened issue to `Todo` when it is `Done` (other values stay). Used by the `reopen-status` job of `issues.yml`; run it on `issues: reopened`. Without it the built-in project workflow "Auto-close issue" closes the reopened issue again. Nothing is checked out; the issue number reaches the script through the environment only. Token: classic PAT with the scope `project` (plus `repo` for a private repository); no token, an issue outside the project or an API error gives a warning or notice and a green step.
+Sets the project field `Status` of the item of a reopened issue to `Todo` when it is `Done` (other values stay). Used by the `reopen-status` job of `issues.yml`; run it on `issues: reopened`. Without it the built-in project workflow "Auto-close issue" closes the reopened issue again. Nothing is checked out; the issue number reaches the script through the environment only. It works through GraphQL (item, field, option, `updateProjectV2ItemFieldValue`). Token: classic PAT with the scope `project` (plus `repo` for a private repository); no token, an issue outside the project or an API error gives a warning or notice and a green step.
 
 ```yaml
 on:
@@ -1530,6 +1590,8 @@ Builds and pushes a multi-arch Docker image to a container registry with version
 ---
 
 ## Reusable Workflows
+
+For a repository that replaces an inline workflow see the [migration guide](docs/migration-guide.md). The release jobs of the `*-package.yml` workflows (and `publish` of `tauri-app.yml`) request `contents: write`, `issues: write` and `pull-requests: read`; the calling job must grant them, or the run fails at startup.
 
 ### `nuget-package.yml`
 
@@ -2062,11 +2124,11 @@ pwsh scripts/Set-RepoRulesets.ps1 -All -Replace ready -Apply       # every repos
 
 ## `scripts/Set-RepoSecurity.ps1`
 
-Sets and checks the security settings of the project standard (`docs/project-standard.md`, "Repository security settings") per repository, through `gh api`:
+Sets and checks the security and squash commit settings of the project standard (`docs/project-standard.md`, "Repository security settings") per repository, through `gh api`:
 
 | Repositories | Setting |
 |---|---|
-| all | Dependabot alerts |
+| all | Dependabot alerts; squash commit title = PR title and message = PR body (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=PR_BODY`), so GitVersion and git-cliff read the Conventional Commit subject |
 | public | secret scanning and push protection; private vulnerability reporting; approval of fork pull requests from all outside contributors; the tag ruleset `version tags` on `refs/tags/v*.*.*` (rules `deletion`, `update`, `non_fast_forward`, no bypass actor) |
 | named with `-ImmutableReleases` | immutable releases |
 
@@ -2087,7 +2149,7 @@ pwsh scripts/Set-RepoSecurity.ps1 -All -ImmutableReleases ci,skills,helix -Apply
 
 - Not set here: "require actions to be pinned to a full-length commit SHA" (open decision of GravionLabs/ci#239).
 - Token: `gh` with a classic PAT with scope `repo` or a fine-grained token with `Administration: write`.
-- Rollback: switch the setting off (Settings > Code security, Settings > General) or delete the ruleset `version tags` (Settings > Rules).
+- Rollback: switch the setting off (Settings > Code security, Settings > General) or delete the ruleset `version tags` (Settings > Rules); change the squash commit message under Settings > General > Pull Requests.
 - Tests: `npm test` (`tests/project/set-repo-security.test.ts`, stubbed `gh`, needs pwsh).
 
 ## Releasing ci
