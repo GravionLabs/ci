@@ -1992,7 +1992,61 @@ Composite action that lints, builds, and tests a Node.js project with a single s
 
 ## Pages Actions
 
+### `pages.yml`
+
+Builds an [Astro Starlight](https://starlight.astro.build/) or VitePress site and deploys it to GitHub Pages; a repository needs only a short caller. Call it from a workflow on `push` (`main`), `pull_request` and `workflow_dispatch`. Pull requests and manual runs build as a dry run (site tests, dead links, no upload); a push to `main` with `deploy: true` uploads the output folder and deploys (environment `github-pages`).
+
+- **Framework detection:** an `astro.config.mjs`, `.mts`, `.ts` or `.js` in `site-path` makes the output folder `<site-path>/dist` (Astro); without one it is `<site-path>/.vitepress/dist` (VitePress).
+- **Build:** the Node version comes from `.nvmrc`; install uses the lockfile (`npm ci` or `pnpm install --frozen-lockfile` in `site-path`; the lockfile and, for pnpm, the `packageManager` field come from `site-path`, else from the repository root when the site is a workspace member), then `pre-build` at the repository root, then `test`, then `build`. Dead links fail the build.
+- **`SITE_BASE`:** every step of the build runs with `SITE_BASE=/<repository>/`, the path of `https://<owner>.github.io/<repository>/`. The site reads it for its base path.
+- **Concurrency:** runs that deploy queue behind each other and are never cancelled; any other run (pull request, build only, other branch) replaces the earlier run of its ref.
+
+| Input | Required | Default | Description |
+|---|---|---|---|
+| `site-path` | No | `site` | Directory of the site, relative to the repository root; its lockfile, else the one at the root (workspace) |
+| `package-manager` | No | `npm` | `npm` or `pnpm`; any other value fails |
+| `pre-build` | No | `""` | Shell command run at the repository root after the install, before tests and build |
+| `deploy` | No | `true` | Deploy on a push to `main`; `false` builds only |
+
+The calling job grants `contents: read`, `pages: write` and `id-token: write`. Settings -> Pages -> Source must be "GitHub Actions".
+
+**Astro convention:** `astro.config.mjs` takes its `base` from `SITE_BASE`, so the same config builds for GitHub Pages and locally (unset: the root):
+
+```js
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+export default defineConfig({
+  base: process.env.SITE_BASE,
+  integrations: [starlight({ title: 'My project' })],
+});
+```
+
+Caller for a Starlight site in `site/`:
+
+```yaml
+name: Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  pages:
+    uses: GravionLabs/ci/.github/workflows/pages.yml@v1
+    with:
+      site-path: site
+      deploy: ${{ vars.DEPLOY_PAGES == 'true' }}
+```
+
 ### `vitepress-pages.yml`
+
+> **Kept for existing callers.** New sites use [`pages.yml`](#pagesyml), which builds VitePress sites too; `vitepress-pages.yml` stays so existing callers keep working.
 
 Builds a VitePress site and deploys it to GitHub Pages; a repository needs only a short caller. Pull requests and manual runs build as a dry run (site tests, dead links, no upload); a push to `main` with `deploy: true` uploads `<site-path>/.vitepress/dist` and deploys (environment `github-pages`). The Node version comes from `.nvmrc`; install uses the lockfile (`npm ci` or `pnpm install --frozen-lockfile` in `site-path`; the lockfile and, for pnpm, the `packageManager` field come from `site-path`, else from the repository root when the site is a workspace member), then `test`, then `build` with `SITE_BASE=/<repository>/`. A pull request replaces its own run, deployments queue.
 
