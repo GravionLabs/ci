@@ -2,10 +2,12 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Sets and checks the security settings of GravionLabs repositories (project standard, docs/project-standard.md).
+  Sets and checks the security and squash commit settings of GravionLabs repositories (project standard, docs/project-standard.md).
 .DESCRIPTION
   Per repository (archived repositories are skipped), through 'gh api' only:
-    all repositories      Dependabot alerts (vulnerability-alerts).
+    all repositories      Dependabot alerts (vulnerability-alerts); squash commit title = PR title and message = PR body
+                          (squash_merge_commit_title=PR_TITLE, squash_merge_commit_message=PR_BODY), so GitVersion and git-cliff
+                          read the Conventional Commit subject.
     public repositories   Secret scanning and push protection (security_and_analysis), private vulnerability reporting,
                           approval of fork pull requests from all outside contributors (fork-pr-contributor-approval),
                           the tag ruleset 'version tags' on refs/tags/v*.*.* (rules deletion, update, non_fast_forward; no bypass actor).
@@ -15,7 +17,8 @@
   Without -Apply it is a dry run: it prints 'PLAN' lines and makes no write call. Exit 1 when a repository failed.
   Not set here: 'require actions to be pinned to a full-length commit SHA' (open decision of GravionLabs/ci#239).
   Token: a classic PAT with 'repo' (administration of the repository), or a fine-grained token with Administration: write.
-  Rollback: switch the setting off under Settings > Code security or Settings > General; delete the ruleset 'version tags' under Settings > Rules.
+  Rollback: switch the setting off under Settings > Code security or Settings > General; delete the ruleset 'version tags' under Settings > Rules;
+  change the squash commit message under Settings > General > Pull Requests.
 .PARAMETER Repo               Repository names ('name' or 'owner/name').
 .PARAMETER All                Every non-archived repository of -Owner.
 .PARAMETER Owner              Account that owns the repositories (default GravionLabs).
@@ -102,6 +105,10 @@ foreach ($full in $targets) {
     # all repositories
     $alerts = Test-Enabled204 @('api', "repos/$full/vulnerability-alerts")
     Update-Setting $full 'Dependabot alerts' $alerts { Invoke-Gh @('api', '--method', 'PUT', "repos/$full/vulnerability-alerts") | Out-Null }
+
+    $squash = $info.squash_merge_commit_title -eq 'PR_TITLE' -and $info.squash_merge_commit_message -eq 'PR_BODY'
+    Update-Setting $full 'squash commit title = PR title and message = PR body' $squash {
+      Invoke-Gh @('api', '--method', 'PATCH', "repos/$full") @{ squash_merge_commit_title = 'PR_TITLE'; squash_merge_commit_message = 'PR_BODY' } | Out-Null }
 
     if ($public) {
       $sa = $info.security_and_analysis

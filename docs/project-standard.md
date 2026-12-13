@@ -104,6 +104,7 @@ Set by `scripts/Set-RepoSecurity.ps1` (dry run without `-Apply`, idempotent; Gra
 | Where | Setting | Why |
 |:--|:--|:--|
 | all repositories | Dependabot alerts | A known vulnerability in a dependency is reported even where Renovate is not configured |
+| all repositories | Squash commit: title = PR title (`squash_merge_commit_title: PR_TITLE`), message = PR body (`squash_merge_commit_message: PR_BODY`) | GitVersion and git-cliff read the version bump from the commit subject, so it must be the Conventional Commit title of the pull request. With the GitHub default (`COMMIT_OR_PR_TITLE` / `COMMIT_MESSAGES`) the subject can be `Merge pull request #38 from …` with the `feat(…)` line only in the body, and the release gets the wrong bump |
 | public repositories | Secret scanning and push protection | A token or key in a push is blocked before it is public |
 | public repositories | Private vulnerability reporting | A finding reaches the owner without a public issue |
 | public repositories | Approval of fork pull requests: `all_external_contributors` | A workflow of an outside contributor runs only after the owner approved it, so it cannot reach secrets |
