@@ -25,12 +25,13 @@ export function isReleaseBranch(ref) {
 }
 
 /**
- * A Renovate pull request: a `renovate/**` branch in this repository (never a fork, whose branch names anyone can
- * choose). Renovate writes its own body and changes it on every update, so it cannot carry a `Closes #n` line.
+ * A dependency update by a bot: a `renovate/**` or `dependabot/**` branch in this repository (never a fork, whose
+ * branch names anyone can choose). The bot writes its own body and changes it on every update, so it cannot carry a
+ * `Closes #n` line.
  */
-export function isRenovatePr(pr) {
+export function isDependencyBotPr(pr) {
   const headRepo = pr.head?.repo?.full_name;
-  return /^renovate\//.test(pr.head?.ref ?? '') && !!headRepo && headRepo === pr.base?.repo?.full_name;
+  return /^(renovate|dependabot)\//.test(pr.head?.ref ?? '') && !!headRepo && headRepo === pr.base?.repo?.full_name;
 }
 
 /**
