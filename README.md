@@ -2124,11 +2124,11 @@ pwsh scripts/Set-RepoRulesets.ps1 -All -Replace ready -Apply       # every repos
 
 ## `scripts/Set-RepoSecurity.ps1`
 
-Sets and checks the security settings of the project standard (`docs/project-standard.md`, "Repository security settings") per repository, through `gh api`:
+Sets and checks the security and squash commit settings of the project standard (`docs/project-standard.md`, "Repository security settings") per repository, through `gh api`:
 
 | Repositories | Setting |
 |---|---|
-| all | Dependabot alerts |
+| all | Dependabot alerts; squash commit title = PR title and message = PR body (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=PR_BODY`), so GitVersion and git-cliff read the Conventional Commit subject |
 | public | secret scanning and push protection; private vulnerability reporting; approval of fork pull requests from all outside contributors; the tag ruleset `version tags` on `refs/tags/v*.*.*` (rules `deletion`, `update`, `non_fast_forward`, no bypass actor) |
 | named with `-ImmutableReleases` | immutable releases |
 
@@ -2149,7 +2149,7 @@ pwsh scripts/Set-RepoSecurity.ps1 -All -ImmutableReleases ci,skills,helix -Apply
 
 - Not set here: "require actions to be pinned to a full-length commit SHA" (open decision of GravionLabs/ci#239).
 - Token: `gh` with a classic PAT with scope `repo` or a fine-grained token with `Administration: write`.
-- Rollback: switch the setting off (Settings > Code security, Settings > General) or delete the ruleset `version tags` (Settings > Rules).
+- Rollback: switch the setting off (Settings > Code security, Settings > General) or delete the ruleset `version tags` (Settings > Rules); change the squash commit message under Settings > General > Pull Requests.
 - Tests: `npm test` (`tests/project/set-repo-security.test.ts`, stubbed `gh`, needs pwsh).
 
 ## Releasing ci
