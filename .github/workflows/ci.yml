@@ -278,6 +278,10 @@ jobs:
         shell: bash
         run: bash tests/vitepress-pages-workflow.test.sh
 
+      - name: Test pages.yml invariants
+        shell: bash
+        run: bash tests/pages-workflow.test.sh
+
       # The reusable workflow references its actions at @v1, which point to this change only once released, so the
       # stub caller runs the action itself against this pull request (require-issue off: unrelated PRs stay green).
       - name: Run pr-checks/readiness against this pull request
