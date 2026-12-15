@@ -346,6 +346,11 @@ jobs:
         # 7 days, strict, digest pins, exemptions; release-next.json (base branch, one group); renovate.json extends default.json; .npmrc has the same age
         run: bash tests/renovate-preset.test.sh
 
+      - name: Test the Renovate result check
+        shell: bash
+        # a result other than "done" (repository-changed, #358) fails the run
+        run: bash tests/renovate-check-result.test.sh
+
       - name: Validate the Renovate configuration
         shell: bash
         env:

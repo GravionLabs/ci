@@ -33,6 +33,8 @@ versioning/
 └── close-milestones/       # Close the milestones shipped with a release tag and add the version to their title
 sbom/
 └── generate/               # SBOM (SPDX JSON) of a path or an image, attested when the permissions are granted
+renovate/
+└── check-result/           # Fail a Renovate run that ends with another result than "done"
 issues/
 └── conventions/            # Set the "[Level] " title prefix and flag missing required sections of issues
 project/
@@ -602,6 +604,7 @@ steps:
 | `base`           | Base branch of the release PR; defaults to the repository default branch                        | No       |                     |
 | `token`          | GitHub token used for the gh CLI (a PAT, see the description)                                   | No       | ${{ github.token }} |
 | `dry-run`        | Print the title, body and the action that would be taken without changing anything              | No       | false               |
+| `auto-merge`     | Enable auto-merge (merge commit) on the release PR; a failure is a warning                      | No       | false               |
 <!-- /action-docs:inputs -->
 
 Test: `GITHUB_REPOSITORY=<owner/repo> RELEASE_BRANCH=release/<x.y> DRY_RUN=true bash versioning/release-pr/release-pr.sh` (`GH_TOKEN` set); unit tests: `bash tests/versioning.test.sh`.
@@ -789,6 +792,57 @@ Test: `bash tests/sbom.test.sh` (the lockfile check needs `syft`; the CI job ins
 
 ---
 
+### `renovate/check-result`
+
+Fails the job unless every repository of a Renovate run ended with `"result": "done"`. Renovate exits 0 when it aborts a
+repository (`repository-changed`, `external-host-error`, …), so the run is green although no pull request was opened and
+the Dependency Dashboard was not updated (#358). It reads the JSON log that Renovate writes to `LOG_FILE`, writes the
+result per repository to the step summary and, on a failure, lists the warnings and errors of the run as hints. Needs
+`jq` (preinstalled on GitHub-hosted runners).
+
+`renovatebot/github-action` passes only some variables into its container: add `LOG_FILE` with `additional-env-list`
+and keep the file under `/tmp` (mounted by default). A `log-level` input of `workflow_dispatch` makes a debug run one click.
+
+**Usage:**
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      log-level:
+        type: choice
+        options: [info, debug]
+        default: info
+
+    steps:
+      - uses: renovatebot/github-action@<sha> # v46.3.12
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          additional-env-list: |
+            LOG_FILE
+            LOG_FILE_LEVEL
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          LOG_LEVEL: ${{ inputs.log-level || 'info' }}
+          LOG_FILE: /tmp/renovate-log.ndjson
+          LOG_FILE_LEVEL: info
+      - name: Check Renovate result
+        if: ${{ !cancelled() }}
+        uses: GravionLabs/ci/renovate/check-result@v1
+```
+
+**Inputs**
+
+<!-- action-docs:inputs source="renovate/check-result/action.yml" -->
+| Name       | Description                                                                                                                              | Required | Default                  |
+|------------|------------------------------------------------------------------------------------------------------------------------------------------|----------|--------------------------|
+| `log-file` | Path of the JSON log file of Renovate (the LOG_FILE given to renovatebot/github-action; it must be under a mounted volume, default /tmp) | No       | /tmp/renovate-log.ndjson |
+<!-- /action-docs:inputs -->
+
+Test: `bash tests/renovate-check-result.test.sh`.
+
+---
+
 ### `versioning/close-milestones`
 
 After the release tag `v<x.y.z>` exists, closes the open milestones that shipped with it and renames them to `M<nnn> [<Topic>] (x.y.z)` (`M016 Topic` becomes `M016 Topic (5.0.0)`; a legacy `x.y.z` title is closed without renaming). `gh-release` runs it by default (input `close-milestones`), `tauri-app.yml` runs it in `publish`; callers change nothing but the version of the reusable workflow (`issues: write` is already granted for `close-release-issues`).
@@ -892,11 +946,11 @@ Tests: `node --test "tests/pr-checks/*.test.mjs"` and `bash tests/pr-checks-work
 Fails when a pull request closes no issue (release, Renovate and Dependabot PRs exempt) or closes an issue that is not ready: it carries a not-ready label or is blocked by an issue that is still open. Run it on `pull_request`; needs `issues: read` and `pull-requests: read`. The PR body is read through the API, so an edit after the event is seen.
 
 <!-- action-docs:inputs source="pr-checks/readiness/action.yml" -->
-| Name               | Description                                                                                                                                | Required | Default                         |
-|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
-| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                        | No       | needs-refinement,needs-decision |
+| Name               | Description                                                                                                                                                 | Required | Default                         |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
+| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                                         | No       | needs-refinement,needs-decision |
 | `require-issue`    | Fail when the PR body closes no issue; PRs from release/** branches and renovate/** or dependabot/** branches of this repository are exempt (true or false) | No       | true                            |
-| `token`            | Token with issues and pull-requests read access                                                                                            | No       | ${{ github.token }}             |
+| `token`            | Token with issues and pull-requests read access                                                                                                             | No       | ${{ github.token }}             |
 <!-- /action-docs:inputs -->
 
 ### `pr-checks/title`
@@ -1784,7 +1838,7 @@ The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an inst
 
 Setup (maintainer, once):
 
-1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (read), Metadata (read). No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
+1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (write, Renovate sets `renovate/stability-days` and `renovate/artifacts` on its branch), Dependabot alerts (read, Renovate's `vulnerabilityAlerts`), Metadata (read). A permission added later takes effect only after the owner accepts it on the installation. No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
 2. Generate a private key, install the app on all GravionLabs repositories.
 3. Store `CI_APP_ID` and `CI_APP_PRIVATE_KEY` as organization or per repository secrets (a caller without `secrets: inherit` passes both: `CI_APP_ID: ${{ secrets.CI_APP_ID }}`).
 4. Add the app as bypass actor to the rulesets `main` (changelog commit on the default branch requires a pull request) and, where release PRs are created, as needed.
@@ -1792,7 +1846,12 @@ Setup (maintainer, once):
 
 Project steps keep a classic PAT: project 17 belongs to the user `GravionLabs`, and a GitHub App cannot access user-owned projects (only organization projects; moving to an organization is GravionLabs/ci#128). `PROJECT_TOKEN` is therefore used for `add-to-project`, the Needs sync and the project Status. The Needs sync and the project Status read and write through the REST `projectsV2` endpoints (`GET /users|orgs/<owner>/projectsV2/<n>/fields` and `/items?fields[]=<id>&q=repo:<o/r>`, `PATCH .../items/<id>`) plus the REST issue endpoints (`sub_issues`, `dependencies/blocked_by`, `dependencies/blocking`, `pulls`), so they draw on the REST budget only and make no GraphQL call. What stays on GraphQL: `actions/add-to-project` (external action) and the field/option/view administration of `Set-ProjectStandard.ps1` (no REST update endpoint for single-select options; not part of the CI steps).
 
-Renovate (`renovate.yml`) runs as the app, not as the PAT: it has its own rate limit, its pull requests are authored by the bot (the maintainer can approve them) and, unlike with the `GITHUB_TOKEN`, they trigger the PR checks. It needs the Workflows permission.
+Renovate (`renovate.yml`) runs as the app, not as the PAT: it has its own rate limit, its pull requests are authored by the bot (the maintainer can approve them) and, unlike with the `GITHUB_TOKEN`, they trigger the PR checks. It needs the Workflows permission and Commit statuses (write): Renovate sets the
+`renovate/stability-days` status (`minimumReleaseAge` of the preset) and, on a failed lockfile update, `renovate/artifacts`
+on its branch right after the push. Renovate turns every error of that call into `"result": "repository-changed"`: it
+pushes the branch, aborts the run and opens no pull request, while the workflow stays green (#358). The step
+[`renovate/check-result`](#renovatecheck-result) fails such a run. Dependabot alerts (read) removes the warning
+`Cannot access vulnerability alerts`.
 
 ### `issues.yml`
 
