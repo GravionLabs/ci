@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.28.2] — 2026-12-15
+
+### Bug Fixes
+- Renovate aborts every run with repository-changed and opens no pull request (#358) (#359)
+
+
 ## [1.28.1] — 2026-12-13
 
 ### Documentation
