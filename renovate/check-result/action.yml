@@ -1,0 +1,21 @@
+name: 'Check Renovate Result'
+description: >
+  Fails the job unless every repository of the Renovate run ended with "result": "done". Renovate exits 0 when it
+  aborts a repository (for example "repository-changed"), so without this step a run that opens no pull request is
+  green. Run it after renovatebot/github-action, which writes its JSON log to log-file (env LOG_FILE, passed into the
+  container with additional-env-list). Needs jq (preinstalled on GitHub-hosted runners).
+
+inputs:
+  log-file:
+    description: 'Path of the JSON log file of Renovate (the LOG_FILE given to renovatebot/github-action; it must be under a mounted volume, default /tmp)'
+    required: false
+    default: '/tmp/renovate-log.ndjson'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check Renovate result
+      shell: bash
+      env:
+        LOG_FILE: ${{ inputs.log-file }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"

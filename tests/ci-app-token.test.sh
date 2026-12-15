@@ -61,6 +61,15 @@ eq "renovate: uses the app token" '${{ steps.app-token.outputs.token }}' "$(q '.
 eq "renovate: no GH_PAT in the code" 0 "$(grep -v '^ *#' "$W/renovate.yml" | grep -c GH_PAT)"
 # without a repository Renovate ends green and does nothing (#250)
 eq "renovate: names its repository" '${{ github.repository }}' "$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .env.RENOVATE_REPOSITORIES' "$W/renovate.yml")"
+# Renovate sets commit statuses on its branch; without the permission it aborts with "repository-changed" (#358)
+eq "renovate: may set commit statuses" write "$(q '.jobs.renovate.steps[] | select(.id == "app-token") | .with["permission-statuses"]' "$W/renovate.yml")"
+# a run that ends with another result than "done" fails (#358)
+RLOG=$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .env.LOG_FILE' "$W/renovate.yml")
+eq "renovate: writes a JSON log under the mounted /tmp" /tmp/renovate-log.ndjson "$RLOG"
+eq "renovate: LOG_FILE reaches the container" LOG_FILE "$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .with["additional-env-list"]' "$W/renovate.yml" | grep -x LOG_FILE)"
+eq "renovate: checks the result on that log" "$RLOG" "$(q '.jobs.renovate.steps[] | select(.uses == "./renovate/check-result") | .with["log-file"]' "$W/renovate.yml")"
+eq "renovate: the check runs after a failed step" '${{ !cancelled() }}' "$(q '.jobs.renovate.steps[] | select(.uses == "./renovate/check-result") | .if' "$W/renovate.yml")"
+eq "renovate: log level is an input" '${{ inputs.log-level || '"'"'info'"'"' }}' "$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .env.LOG_LEVEL' "$W/renovate.yml")"
 
 # the project callers pass only PROJECT_TOKEN (a GitHub App cannot write to a user-owned project)
 for f in issue-events project-needs; do

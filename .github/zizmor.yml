@@ -26,6 +26,8 @@ rules:
       - pr-checks-caller.yml
       - project-needs.yml
       - release-branch-caller.yml
+      # renovate.yml checks the result with ./renovate/check-result of the same commit (#358).
+      - renovate.yml
 
   unpinned-uses:
     ignore:
