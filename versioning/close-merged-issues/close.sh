@@ -6,8 +6,9 @@
 # Closing references: Closes|Fixes|Resolves #n in the bodies of the PRs merged into the branch since it left the base,
 # and in the footer lines (not the subject) of the commit messages of base...branch. "Refs #n" never closes.
 # Release milestone: the open milestone with the lowest M<nnn> number (M007 < M007.1 < M008); no M<nnn> open: the lowest
-# open x.y.z title. A closed issue labelled pbi or bug (not epic, feature, objective, release-test) without an open
-# milestone gets it before the comment.
+# open x.y.z title. A closed issue labelled pbi or bug (not epic, feature, objective, release-test) gets it before the
+# comment, also when it was planned into another open milestone (replaced); one already in it stays unchanged, one with a
+# closed milestone (an earlier release) keeps it.
 set -euo pipefail
 
 REPO="${GITHUB_REPOSITORY:?}"
@@ -113,17 +114,22 @@ find_release_milestone() {
   IFS=$'\t' read -r MS_NUMBER MS_TITLE <<<"$best"
 }
 
-# sets the release milestone on a PBI or Bug without an open one; MILESTONE = the title the comment names
+# sets the release milestone on a PBI or Bug that has none or another open (planned) one; a closed milestone records an
+# earlier release and is kept, one already the release milestone is unchanged; MILESTONE = the title the comment names
 set_milestone() {
-  local n=$1 state=$2 labels=$3
+  local n=$1 state=$2 labels=$3 title=${4:-}
   case "$labels" in *,epic,*|*,feature,*|*,objective,*|*,release-test,*) return 0 ;; esac
   case "$labels" in *,pbi,*|*,bug,*) ;; *) return 0 ;; esac
-  [ "$state" != open ] || return 0
+  [ "$state" != closed ] || return 0
   find_release_milestone
   case "$MS_STATE" in
     none) echo "::warning::no open milestone, #$n left without"; return 0 ;;
     error) echo "::warning::Cannot read the milestones, #$n left without"; return 0 ;;
   esac
+  if [ "$state" = open ] && [ "$title" = "$MS_TITLE" ]; then
+    MILESTONE=$MS_TITLE
+    return 0
+  fi
   if [ "$DRY_RUN" = true ]; then
     echo "would set $MS_TITLE on #$n"
   elif gh api -X PATCH "repos/$REPO/issues/$n" -F "milestone=$MS_NUMBER" --silent >/dev/null; then
@@ -163,7 +169,7 @@ close_issue() {
     gh issue close "$n" -R "$REPO" --reason completed >/dev/null || warn_exit "Cannot close #$n"
     NEWLY[$n]=1
   fi
-  set_milestone "$n" "$state" "$labels"
+  set_milestone "$n" "$state" "$labels" "$MILESTONE"
   body=$(comment_body "$src")
   if [ "$DRY_RUN" = true ]; then
     echo "would close #$n: $body"
@@ -185,7 +191,7 @@ update_closed_issue() {
     || { echo "::warning::Cannot read the comments of #$n; skipped."; return 1; }
   # also keeps the closed milestone of a shipped issue
   [ -z "$comments" ] || [ "$state" = none ] || return 1
-  set_milestone "$n" "$state" "$labels"
+  set_milestone "$n" "$state" "$labels" "$MILESTONE"
   if [ -z "$comments" ]; then
     body=$(comment_body "$src")
     if [ "$DRY_RUN" = true ]; then
