@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.28.3] — 2026-12-17
+
+### Bug Fixes
+- **close-merged-issues**: A planned milestone of a PBI or Bug is replaced by the release milestone at merge (#362) (#363)
+
+
 ## [1.28.2] — 2026-12-15
 
 ### Bug Fixes
