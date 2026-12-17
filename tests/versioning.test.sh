@@ -420,7 +420,7 @@ has "sets the milestone" "-X PATCH repos/o/r/issues/10 -F milestone=1" "$log"
 has "comments" 'repos/o/r/issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M008.' "$log"
 count_is "one comment" "-X POST repos/o/r/issues/10/comments" 1 "$log"
 has "removes the label" "-X DELETE repos/o/r/issues/10/labels/merged" "$log"
-[ "$output" = $'closed=14 16\nmilestoned=10' ] && ok "in milestoned, not in closed" || fail "output: $output"
+[ "$output" = $'closed=14 16\nmilestoned=10 14' ] && ok "in milestoned, not in closed" || fail "output: $output"
 close_merged_fixture; milestones "M008"; closed_issue 10 pbi; milestone 10 "M008"; commented 10; run_close_merged
 hasnt "second run: no milestone write" "-X PATCH repos/o/r/issues/10 " "$log"
 hasnt "second run: no comment" "-X POST repos/o/r/issues/10/comments" "$log"
@@ -438,8 +438,8 @@ close_merged_fixture; milestones "M008"; closed_issue 10 pbi; commented 10; run_
 has "sets the missing milestone" "-X PATCH repos/o/r/issues/10 -F milestone=1" "$log"
 hasnt "no second comment" "-X POST repos/o/r/issues/10/comments" "$log"
 close_merged_fixture; milestones "M008"; closed_issue 10 pbi; milestone 10 "M009"; uncommented 10 "Merged into \`release/1.0\` in #3, ships with M1."; run_close_merged
-hasnt "open milestone kept" "-X PATCH repos/o/r/issues/10 " "$log"
-has "a comment of another branch does not count" 'issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M009.' "$log"
+has "planned open milestone replaced" "-X PATCH repos/o/r/issues/10 -F milestone=1" "$log"
+has "a comment of another branch does not count" 'issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M008.' "$log"
 
 echo "# close-merged: closed as not planned is left alone"
 close_merged_fixture; milestones "M008"; closed_issue 10 pbi,merged not_planned; uncommented 10; run_close_merged
@@ -518,12 +518,12 @@ has "sets it on the Bug #16" "gh api -X PATCH repos/o/r/issues/16 -F milestone=2
 has "comment names the new milestone" 'repos/o/r/issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M007.1 Topic.' "$log"
 first=$(grep -nF -- "-X PATCH repos/o/r/issues/10 " <<<"$log" | cut -d: -f1); second=$(grep -nF "issues/10/comments" <<<"$log" | cut -d: -f1)
 [ -n "$first" ] && [ -n "$second" ] && [ "$first" -lt "$second" ] && ok "milestone set before the comment" || fail "order: $first $second"
-hasnt "open milestone of #14 kept" "-X PATCH repos/o/r/issues/14 " "$log"
-has "comment names the kept milestone" 'issues/14/comments --silent -f body=Merged into `release/next` in #41, ships with M3 (1.2.0).' "$log"
+has "planned milestone of #14 replaced" "gh api -X PATCH repos/o/r/issues/14 -F milestone=2 --silent" "$log"
+has "comment names the release milestone" 'issues/14/comments --silent -f body=Merged into `release/next` in #41, ships with M007.1 Topic.' "$log"
 hasnt "feature #20 untouched" "-X PATCH repos/o/r/issues/20 " "$log"
 has "feature comment without milestone" 'issues/20/comments --silent -f body=Merged into `release/next` in #41, ships with the next release.' "$log"
 count_is "milestones read once" "repos/o/r/milestones" 1 "$log"
-[ "$output" = $'closed=10 14 16 20\nmilestoned=10 16' ] && ok "output milestoned=10 16" || fail "output: $output"
+[ "$output" = $'closed=10 14 16 20\nmilestoned=10 14 16' ] && ok "output milestoned=10 14 16" || fail "output: $output"
 
 echo "# close-merged: M007 before M007.1, numeric order per part"
 close_merged_fixture; milestones "M010" "M007.1" "M007 (1.4.0)"; run_close_merged
@@ -542,9 +542,24 @@ has "still closes #10" "gh issue close 10" "$log"
 hasnt "no milestone write" "-X PATCH" "$log"
 hasnt "no warning for the feature" "#20 left without" "$out"
 
-echo "# close-merged: a closed milestone is replaced"
+echo "# close-merged: a closed milestone is kept"
 close_merged_fixture; milestones "M008"; milestone 14 "M007 (1.3.0)" closed; run_close_merged
-has "replaces the closed milestone of #14" "-X PATCH repos/o/r/issues/14 -F milestone=1" "$log"
+hasnt "keeps the closed milestone of #14" "-X PATCH repos/o/r/issues/14 " "$log"
+has "comment names the kept milestone" 'issues/14/comments --silent -f body=Merged into `release/next` in #41, ships with M007 (1.3.0).' "$log"
+
+echo "# close-merged: a planned open milestone is replaced, the release milestone stays"
+close_merged_fixture; milestones "M008" "M009"; milestone 14 "M009"; milestone 10 "M008"; issue 16 open bug; milestone 16 "M009"; run_close_merged
+has "replaces the planned milestone of #14" "-X PATCH repos/o/r/issues/14 -F milestone=1" "$log"
+has "replaces it on the Bug #16" "-X PATCH repos/o/r/issues/16 -F milestone=1" "$log"
+hasnt "#10 already in the release milestone" "-X PATCH repos/o/r/issues/10 " "$log"
+has "#10 comment names it" 'issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with M008.' "$log"
+[ "$output" = $'closed=10 14 16 20\nmilestoned=14 16' ] && ok "output milestoned=14 16" || fail "output: $output"
+close_merged_fixture; milestones "M008" "M009"; milestone 14 "M009"; DRY_RUN=true run_close_merged
+has "dry run lists the move" "would set M008 on #14" "$out"
+hasnt "dry run writes nothing" "-X PATCH" "$log"
+[ "$output" = $'closed=\nmilestoned=' ] && ok "dry run: outputs empty" || fail "output: $output"
+close_merged_fixture; milestones "M008" "M009"; closed_issue 14 pbi; milestone 14 "M009"; uncommented 14; run_close_merged
+has "closed issue: planned milestone replaced" "-X PATCH repos/o/r/issues/14 -F milestone=1" "$log"
 
 echo "# close-merged: excluded labels"
 for l in epic feature objective release-test; do
@@ -565,7 +580,7 @@ close_merged_fixture; milestones "M008"; touch "$GH_FIX/PATCH_repos_o_r_issues_1
 [ "$code" = 0 ] && ok "set failure exits 0" || fail "exit $code"
 has "set failure warns" "::warning::Cannot set the milestone M008 on #10." "$out"
 has "set failure: comment without the milestone" 'issues/10/comments --silent -f body=Merged into `release/next` in #40, ships with the next release.' "$log"
-[ "$output" = $'closed=10 14 16 20\nmilestoned=' ] && ok "set failure: not in milestoned" || fail "output: $output"
+[ "$output" = $'closed=10 14 16 20\nmilestoned=14' ] && ok "set failure: #10 not in milestoned" || fail "output: $output"
 
 echo "# close-merged: milestone dry run"
 close_merged_fixture; milestones "M008"; DRY_RUN=true run_close_merged
