@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.29.1] — 2026-12-18
+
+### Bug Fixes
+- **tauri**: Latest.json points at releases/latest/download, so an update 404s once a newer release exists (#369) (#370)
+
+
 ## [1.29.0] — 2026-12-18
 
 ### Features
