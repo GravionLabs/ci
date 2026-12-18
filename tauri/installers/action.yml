@@ -12,6 +12,10 @@ inputs:
     description: 'Id of the draft release to attach the installers to (output of tauri/draft-release). Empty: build only, upload nothing.'
     required: false
     default: ''
+  tag-name:
+    description: 'Tag of the draft release, used in the update URLs of latest.json (output tag of tauri/draft-release; needed when its tag-prefix is not v). Empty: v<version>.'
+    required: false
+    default: ''
   args:
     description: 'Extra arguments for tauri build (for example --config src-tauri/tauri.bundle.conf.json)'
     required: false
@@ -225,7 +229,16 @@ runs:
         # All matrix jobs upload into the draft that tauri/draft-release created; none creates a release
         # itself, which is what made parallel jobs end up with two drafts.
         releaseId: ${{ inputs.release-id }}
+        # Without tagName, latest.json points at releases/latest/download/ (#369). Only with a releaseId:
+        # a tagName alone makes tauri-action create the release, and a build-only run uploads nothing.
+        tagName: ${{ inputs.release-id != '' && (inputs.tag-name || format('v{0}', inputs.version)) || '' }}
+        releaseDraft: true
         args: --target ${{ inputs.target }} ${{ steps.bundles.outputs.bundles }} ${{ inputs.args }}
+
+    - name: Check the update URLs of latest.json
+      if: ${{ inputs.release-id != '' }}
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/check-latest-json.sh"
 
     - name: Verify the signature and notarization
       if: ${{ inputs.sign-macos == 'true' && runner.os == 'macOS' }}

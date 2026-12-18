@@ -1294,7 +1294,7 @@ The publish job then publishes the draft. Only builds from `main` should create 
 
 ### `tauri/installers`
 
-Sets the version in `package.json`, `src-tauri/tauri.conf.json` and `Cargo.toml`, installs Node, Rust (with the Tauri Linux libraries) and the dependencies, and runs `tauri-apps/tauri-action` for the matrix target.
+Sets the version in `package.json`, `src-tauri/tauri.conf.json` and `Cargo.toml`, installs Node, Rust (with the Tauri Linux libraries) and the dependencies, and runs `tauri-apps/tauri-action` for the matrix target. The update URLs of `latest.json` point at the release's own tag (`releases/download/v<version>/`; set `tag-name` when the draft has another `tag-prefix`), and the job fails when one follows `releases/latest/download/`.
 
 **Inputs**
 
@@ -1304,6 +1304,7 @@ Sets the version in `package.json`, `src-tauri/tauri.conf.json` and `Cargo.toml`
 | `version`                      | Version to build (SemVer; WiX/MSI needs a numeric one: with a suffix such as 1.2.0-rc003 the MSI is skipped on Windows and only the NSIS installer is built)                                                                                             | **Yes**  | —                                      |
 | `target`                       | Rust target triple of this matrix entry                                                                                                                                                                                                                  | **Yes**  | —                                      |
 | `release-id`                   | Id of the draft release to attach the installers to (output of tauri/draft-release). Empty: build only, upload nothing.                                                                                                                                  | No       |                                        |
+| `tag-name`                     | Tag of the draft release, used in the update URLs of latest.json (output tag of tauri/draft-release; needed when its tag-prefix is not v). Empty: v<version>.                                                                                            | No       |                                        |
 | `args`                         | Extra arguments for tauri build (for example --config src-tauri/tauri.bundle.conf.json)                                                                                                                                                                  | No       |                                        |
 | `version-files`                | Space-separated JSON files whose version field is set                                                                                                                                                                                                    | No       | package.json src-tauri/tauri.conf.json |
 | `cargo-toml`                   | Cargo.toml whose first package/workspace version line is set                                                                                                                                                                                             | No       | Cargo.toml                             |
