@@ -110,6 +110,10 @@ jobs:
         shell: bash
         run: bash tests/apple-signing.test.sh
 
+      - name: Unit tests tauri/installers update URLs of latest.json
+        shell: bash
+        run: bash tests/latest-json.test.sh
+
       - name: Unit tests gh-release version-command (local bare origin)
         shell: bash
         run: bash tests/version-command.test.sh
