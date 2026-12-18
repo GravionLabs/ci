@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.29.0] — 2026-12-18
+
+### Features
+- **renovate**: All majors in one grouped pull request (#367)
+
+
 ## [1.28.3] — 2026-12-17
 
 ### Bug Fixes
