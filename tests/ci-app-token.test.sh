@@ -63,6 +63,8 @@ eq "renovate: no GH_PAT in the code" 0 "$(grep -v '^ *#' "$W/renovate.yml" | gre
 eq "renovate: names its repository" '${{ github.repository }}' "$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .env.RENOVATE_REPOSITORIES' "$W/renovate.yml")"
 # Renovate sets commit statuses on its branch; without the permission it aborts with "repository-changed" (#358)
 eq "renovate: may set commit statuses" write "$(q '.jobs.renovate.steps[] | select(.id == "app-token") | .with["permission-statuses"]' "$W/renovate.yml")"
+# vulnerabilityAlerts needs the Dependabot alerts; without them every run warns "Cannot access vulnerability alerts" (#365)
+eq "renovate: may read the Dependabot alerts" read "$(q '.jobs.renovate.steps[] | select(.id == "app-token") | .with["permission-vulnerability-alerts"]' "$W/renovate.yml")"
 # a run that ends with another result than "done" fails (#358)
 RLOG=$(q '.jobs.renovate.steps[] | select(.uses | test("^renovatebot/")) | .env.LOG_FILE' "$W/renovate.yml")
 eq "renovate: writes a JSON log under the mounted /tmp" /tmp/renovate-log.ndjson "$RLOG"

@@ -1846,7 +1846,7 @@ Setup (maintainer, once):
 
 Project steps keep a classic PAT: project 17 belongs to the user `GravionLabs`, and a GitHub App cannot access user-owned projects (only organization projects; moving to an organization is GravionLabs/ci#128). `PROJECT_TOKEN` is therefore used for `add-to-project`, the Needs sync and the project Status. The Needs sync and the project Status read and write through the REST `projectsV2` endpoints (`GET /users|orgs/<owner>/projectsV2/<n>/fields` and `/items?fields[]=<id>&q=repo:<o/r>`, `PATCH .../items/<id>`) plus the REST issue endpoints (`sub_issues`, `dependencies/blocked_by`, `dependencies/blocking`, `pulls`), so they draw on the REST budget only and make no GraphQL call. What stays on GraphQL: `actions/add-to-project` (external action) and the field/option/view administration of `Set-ProjectStandard.ps1` (no REST update endpoint for single-select options; not part of the CI steps).
 
-Renovate (`renovate.yml`) runs as the app, not as the PAT: it has its own rate limit, its pull requests are authored by the bot (the maintainer can approve them) and, unlike with the `GITHUB_TOKEN`, they trigger the PR checks. It needs the Workflows permission and Commit statuses (write): Renovate sets the
+Renovate (`renovate.yml`) runs as the app, not as the PAT: it has its own rate limit, its pull requests are authored by the bot (the maintainer can approve them) and, unlike with the `GITHUB_TOKEN`, they trigger the PR checks. Its token also asks for Dependabot alerts (read), or `vulnerabilityAlerts` never fires and every run warns "Cannot access vulnerability alerts" (#365). It needs the Workflows permission and Commit statuses (write): Renovate sets the
 `renovate/stability-days` status (`minimumReleaseAge` of the preset) and, on a failed lockfile update, `renovate/artifacts`
 on its branch right after the push. Renovate turns every error of that call into `"result": "repository-changed"`: it
 pushes the branch, aborts the run and opens no pull request, while the workflow stays green (#358). The step
@@ -2293,7 +2293,7 @@ release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`),
 `GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and `GravionLabs/ci` itself from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
 they target the default branch, so a repository without a release branch sets no `baseBranchPatterns`. A repository that
 works on `release/next` also extends `release-next.json` (`github>GravionLabs/ci:release-next`, #326): its pull requests
-target `release/next`, all non-major updates and security fixes come in one pull request, majors in their own. pnpm and npm have their own setting for installs
+target `release/next`, all non-major updates and security fixes come in one pull request, all majors in a second one (#365). pnpm and npm have their own setting for installs
 (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml`, `min-release-age=7` in `.npmrc`). How a repository adopts it and
 how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age).
 
