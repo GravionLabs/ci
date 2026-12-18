@@ -3,9 +3,12 @@
   "description": [
     "Renovate preset of GravionLabs for a repository that works on the rolling release branch release/next (extends: github>GravionLabs/ci, then github>GravionLabs/ci:release-next).",
     "Pull requests target release/next, so dependency updates reach main with the release and main never needs a back-merge into release/next (owner decision 2026-12-05, #325).",
-    "All non-major updates, security fixes included, come in one pull request; majors keep their own pull requests."
+    "At most two pull requests (owner decision 2026-12-18, #365): all non-major updates, security fixes included, in one; all majors in the other. A repository keeps a version out with allowedVersions (e.g. typescript <7 while its framework needs it) and sets no groupName of its own.",
+    "Two more can appear: a security fix that needs a major keeps the group of vulnerabilityAlerts and, as a major, gets the branch major-all-non-major (Renovate cannot give a security fix a group by its update type); and the monthly lockFileMaintenance, which Renovate never groups."
   ],
-  "baseBranchPatterns": ["release/next"],
+  "baseBranchPatterns": [
+    "release/next"
+  ],
   "vulnerabilityAlerts": {
     "description": "A security fix joins the one grouped pull request, or opens it at once.",
     "groupName": "all non-major dependencies",
@@ -14,9 +17,22 @@
   "packageRules": [
     {
       "description": "One pull request for every minor, patch, pin and digest update. A repository that extends this preset sets no groupName of its own: a later rule would split the group again.",
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
       "groupName": "all non-major dependencies",
       "groupSlug": "all-non-major"
+    },
+    {
+      "description": "One pull request for every major update; a person decides on each and may drop one from the branch. Like the group above: a repository that extends this preset sets no groupName of its own.",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "groupName": "all major dependencies",
+      "groupSlug": "all-major"
     }
   ]
 }
