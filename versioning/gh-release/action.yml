@@ -76,6 +76,13 @@ inputs:
       with the SBOM and published afterwards (an immutable release accepts no upload once published).
     required: false
     default: 'true'
+  publish:
+    description: >
+      "false" leaves the release a draft (also a draft left by an earlier run) for a caller that attaches
+      more assets in later jobs and publishes it itself. close-issues and close-milestones are then skipped,
+      so nothing closes before the release is public: the caller runs them after publishing.
+    required: false
+    default: 'true'
   sbom-path:
     description: 'Directory the SBOM catalogs (lockfiles at their resolved versions)'
     required: false
@@ -213,10 +220,16 @@ runs:
         SBOM_GIVEN: ${{ inputs.sbom-file }}
         SBOM_GENERATED: ${{ runner.temp }}/sbom.spdx.json
         GENERATE_NOTES: ${{ inputs.generate-release-notes }}
+        PUBLISH: ${{ inputs.publish }}
       run: bash "${{ github.action_path }}/release.sh"
 
+    - name: Skip closing issues and milestones of a draft release
+      if: ${{ inputs.publish == 'false' && (inputs.close-issues == 'true' || inputs.close-milestones == 'true') }}
+      shell: bash
+      run: echo "::notice::publish is false — issues and milestones are not closed; close them after publishing the release."
+
     - name: Close issues delivered by the release
-      if: ${{ inputs.close-issues == 'true' }}
+      if: ${{ inputs.close-issues == 'true' && inputs.publish != 'false' }}
       continue-on-error: true
       uses: GravionLabs/ci/versioning/close-release-issues@v1
       with:
@@ -224,7 +237,7 @@ runs:
         token: ${{ inputs.token }}
 
     - name: Close the milestones shipped with the release
-      if: ${{ inputs.close-milestones == 'true' }}
+      if: ${{ inputs.close-milestones == 'true' && inputs.publish != 'false' }}
       continue-on-error: true
       uses: GravionLabs/ci/versioning/close-milestones@v1
       with:
