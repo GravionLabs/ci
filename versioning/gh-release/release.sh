@@ -4,9 +4,14 @@
 # With an SBOM (SBOM=true and SBOM_GIVEN or SBOM_GENERATED exists) the release is created as a draft with the SBOM
 # as asset and published afterwards: a published release of an immutable-releases repository accepts no upload.
 # A draft left by an earlier run is completed (asset uploaded, then published).
-# Env: TAG, VERSION, NOTES, CLIFF_NOTES, GENERATE_NOTES, GH_TOKEN, SBOM, SBOM_GIVEN, SBOM_GENERATED.
+# PUBLISH=false (default true) leaves the release a draft: a new release is created as a draft (with the SBOM when
+# there is one) and a draft of an earlier run gets its SBOM but is not published; the caller publishes it.
+# Env: TAG, VERSION, NOTES, CLIFF_NOTES, GENERATE_NOTES, GH_TOKEN, SBOM, SBOM_GIVEN, SBOM_GENERATED, PUBLISH.
 set -uo pipefail
 . "$(dirname "$0")/rate-limit.sh"
+
+publish=true
+if [ "${PUBLISH:-true}" = "false" ]; then publish=false; fi
 
 sbom_src=""
 if [ "${SBOM:-}" = "true" ]; then
@@ -28,7 +33,11 @@ if gh_retry gh release view "$TAG" >/dev/null 2>&1; then
   if [ "$draft" = "true" ]; then
     echo "Release $TAG is a draft of an earlier run — completing it."
     if [ ${#asset[@]} -gt 0 ]; then gh_retry gh release upload "$TAG" "${asset[@]}" --clobber; fi
-    gh_retry gh release edit "$TAG" --draft=false
+    if [ "$publish" = "true" ]; then
+      gh_retry gh release edit "$TAG" --draft=false
+    else
+      echo "::notice::publish is false: release $TAG stays a draft."
+    fi
     exit 0
   fi
   echo "Release $TAG already exists — skipping."
@@ -37,7 +46,7 @@ fi
 
 flags=()
 if echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+-'; then flags+=(--prerelease); fi
-if [ ${#asset[@]} -gt 0 ]; then flags+=(--draft); fi
+if [ ${#asset[@]} -gt 0 ] || [ "$publish" = "false" ]; then flags+=(--draft); fi
 
 if [ -n "${CLIFF_NOTES:-}" ]; then
   notes_file=$(mktemp)
@@ -51,4 +60,8 @@ else
   gh_retry gh release create "$TAG" ${asset[@]+"${asset[@]}"} --title "$TAG" --notes "" ${flags[@]+"${flags[@]}"} || exit 1
 fi
 
-if [ ${#asset[@]} -gt 0 ]; then gh_retry gh release edit "$TAG" --draft=false; fi
+if [ "$publish" = "false" ]; then
+  echo "::notice::publish is false: release $TAG stays a draft."
+elif [ ${#asset[@]} -gt 0 ]; then
+  gh_retry gh release edit "$TAG" --draft=false
+fi
