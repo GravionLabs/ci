@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.30.0] — 2026-12-19
+
+### Features
+- **gh-release**: Keep the release a draft with publish: false (#372) (#373)
+
+
 ## [1.29.1] — 2026-12-18
 
 ### Bug Fixes
