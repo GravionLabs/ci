@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The shared Renovate presets (#241, #326, #365): default.json holds releases back for 7 days, pins action digests (not those of
-# GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself and the helix packages (#253); this repository extends it and npm has the same age on install.
+# GravionLabs/ci, #287), exempts security fixes, GravionLabs/ci itself, the helix packages (#253) and agent-scripts (#374); this repository extends it and npm has the same age on install.
 # Run: bash tests/renovate-preset.test.sh
 set -uo pipefail
 
@@ -25,7 +25,12 @@ helix='.packageRules[] | select((.matchPackageNames // []) | index("@gravionlabs
 eq "preset: the helix packages are exempt from the age" null "$(jq -r "$helix | if has(\"minimumReleaseAge\") then .minimumReleaseAge else \"missing\" end" "$P")"
 eq "preset: the helix rule is for the npm datasource" '["npm"]' "$(jq -c "$helix | .matchDatasources" "$P")"
 eq "preset: the helix rule matches nothing but @gravionlabs/helix-*" '["@gravionlabs/helix-*"]' "$(jq -c "$helix | .matchPackageNames" "$P")"
-eq "preset: only GravionLabs/ci and the helix packages are exempt from the age" 2 "$(jq -r '[.packageRules[] | select(has("minimumReleaseAge") and .minimumReleaseAge == null)] | length' "$P")"
+scripts='.packageRules[] | select((.matchPackageNames // []) | index("GravionLabs/agent-scripts") != null)'
+eq "preset: agent-scripts is exempt from the age" null "$(jq -r "$scripts | if has(\"minimumReleaseAge\") then .minimumReleaseAge else \"missing\" end" "$P")"
+eq "preset: the agent-scripts rule is for the github-tags datasource" '["github-tags"]' "$(jq -c "$scripts | .matchDatasources" "$P")"
+eq "preset: the agent-scripts rule matches nothing but the repository" '["GravionLabs/agent-scripts"]' "$(jq -c "$scripts | .matchPackageNames" "$P")"
+eq "preset: the agent-scripts rule says it is own code" true "$(jq -r "$scripts | .description | test(\"[Oo]wn code\")" "$P")"
+eq "preset: only GravionLabs/ci, the helix packages and agent-scripts are exempt from the age" 3 "$(jq -r '[.packageRules[] | select(has("minimumReleaseAge") and .minimumReleaseAge == null)] | length' "$P")"
 eq "preset: the helix rule says it is own code" true "$(jq -r "$helix | .description | test(\"[Oo]wn code\")" "$P")"
 eq "preset: at most two open pull requests" 2 "$(jq -r '.prConcurrentLimit' "$P")"
 eq "preset: no base branch (the default branch)" null "$(jq -r '.baseBranchPatterns' "$P")"

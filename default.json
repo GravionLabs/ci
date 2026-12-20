@@ -23,9 +23,15 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "Own code: the helix packages (@gravionlabs/helix-*) reach an app at once, like GravionLabs/ci. No other package is exempt.",
+      "description": "Own code: the helix packages (@gravionlabs/helix-*) reach an app at once, like GravionLabs/ci. No other npm package is exempt.",
       "matchDatasources": ["npm"],
       "matchPackageNames": ["@gravionlabs/helix-*"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Own code: agent-scripts, a Cargo git dependency with a tag (Renovate looks it up as github-tags of the repository), reaches an app at once.",
+      "matchDatasources": ["github-tags"],
+      "matchPackageNames": ["GravionLabs/agent-scripts"],
       "minimumReleaseAge": null
     },
     {

@@ -2291,7 +2291,7 @@ SHA without the full version comment. Renovate raises SHA and comment together (
 
 `default.json` is the shared Renovate preset: `extends: ['config:recommended', 'github>GravionLabs/ci']`. It holds a
 release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`), pins action digests (not those of
-`GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and `GravionLabs/ci` itself from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
+`GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and own code (`GravionLabs/ci`, the helix packages, `agent-scripts`) from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
 they target the default branch, so a repository without a release branch sets no `baseBranchPatterns`. A repository that
 works on `release/next` also extends `release-next.json` (`github>GravionLabs/ci:release-next`, #326): its pull requests
 target `release/next`, all non-major updates and security fixes come in one pull request, all majors in a second one (#365). pnpm and npm have their own setting for installs
