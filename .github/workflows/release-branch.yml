@@ -65,6 +65,11 @@ on:
         type: boolean
         required: false
         default: false
+      app-environment:
+        description: 'GitHub environment of the calling repository that holds CI_APP_ID and CI_APP_PRIVATE_KEY, e.g. ci-app; it must admit the release branch. Empty: no environment, the secrets come from the caller'
+        type: string
+        required: false
+        default: ''
     secrets:
       CI_APP_ID:
         description: 'ID of the GitHub App GravionLabs CI; with CI_APP_PRIVATE_KEY the release PR is created with an installation token, so its required checks run'
@@ -85,6 +90,7 @@ jobs:
   release-branch:
     name: Release branch
     runs-on: ubuntu-latest
+    environment: ${{ inputs.app-environment }}
     permissions:
       contents: read
       issues: write

@@ -27,11 +27,13 @@ eq "no checkout" 0 "$(q "[$S[].uses | select(. != null and test(\"^actions/check
 eq "no run script expands an expression" 0 "$(q "[$S[].run | select(. != null and test(\"\\$\\{\\{\"))] | length")"
 
 # --- inputs and secrets ---
-eq "inputs" 'auto-merge,base,dry-run,label,project-status,project-url,release-branch,require-pat' "$(q '.on.workflow_call.inputs | keys | sort | join(",")')"
+eq "inputs" 'app-environment,auto-merge,base,dry-run,label,project-status,project-url,release-branch,require-pat' "$(q '.on.workflow_call.inputs | keys | sort | join(",")')"
 eq "label default empty (deprecated no-op)" '' "$(q '.on.workflow_call.inputs.label.default')"
 eq "project-status default empty (deprecated no-op)" '' "$(q '.on.workflow_call.inputs["project-status"].default')"
 eq "project-url default empty" '' "$(q '.on.workflow_call.inputs["project-url"].default')"
 eq "release-branch default empty" '' "$(q '.on.workflow_call.inputs["release-branch"].default')"
+eq "app-environment default empty (off)" '' "$(q '.on.workflow_call.inputs["app-environment"].default')"
+eq "the job names the app environment" '${{ inputs.app-environment }}' "$(q "$JOB.environment")"
 eq "require-pat boolean" boolean "$(q '.on.workflow_call.inputs["require-pat"].type')"
 eq "require-pat default false" false "$(q '.on.workflow_call.inputs["require-pat"].default')"
 eq "dry-run boolean" boolean "$(q '.on.workflow_call.inputs["dry-run"].type')"
