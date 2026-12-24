@@ -1405,6 +1405,8 @@ sha256sum -c --ignore-missing SHA256SUMS
 gh attestation verify <asset> --repo <owner>/<repo>
 ```
 
+**Keys in environments:** a repository secret reaches a workflow of every branch. Put the keys into GitHub environments of the calling repository that admit only the branches that release, and name them: `signing-environment: signing` (`TAURI_SIGNING_*`, `APPLE_*`) and `app-environment: ci-app` (`CI_APP_ID`, `CI_APP_PRIVATE_KEY`; `release-branch.yml` has the same input). The caller keeps `secrets: inherit`; a secret of the environment wins over a repository secret of the same name, so delete the repository secrets after one signed run. The installers job names the signing environment only on the default branch and `release/**`, never for a pull request; any other run gets no key, so its Tauri config must not set `createUpdaterArtifacts`. A required reviewer of the environment holds every signed run, a release too, until it is approved. Both inputs are empty by default: nothing changes for a caller that does not set them.
+
 **GitVersion pitfall:** do not pin `next-version` in `GitVersion.yml` to an old minor, or the release is numbered as a patch of that minor (a release of 0.5 was published as 0.4.3). Ask for a minor or major bump with `+semver: minor` or `+semver: major` in a commit message of the release.
 
 ---

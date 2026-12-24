@@ -61,6 +61,14 @@ on:
         description: "Sign and notarize the macOS installer (Developer ID, App Store Connect API key; needs the six APPLE_* secrets). Only a run on the default branch or a release/** branch signs, never a pull request; every other run builds unsigned and the Apple secrets are not passed on. A signing run without a secret fails before the build."
         type: boolean
         default: false
+      signing-environment:
+        description: "GitHub environment of the calling repository that holds the TAURI_SIGNING_* and APPLE_* secrets, e.g. signing. The installers job names it only on the default branch or a release/** branch, never for a pull request; every other run names no environment and gets no key from it. Empty: no environment, the secrets come from the caller"
+        type: string
+        default: ''
+      app-environment:
+        description: 'GitHub environment of the calling repository that holds CI_APP_ID and CI_APP_PRIVATE_KEY, e.g. ci-app; named by the publish and the changelog job (default branch only). Empty: no environment, the secrets come from the caller'
+        type: string
+        default: ''
       cliff-config:
         description: 'git-cliff configuration for the release notes and the changelog'
         type: string
@@ -200,6 +208,8 @@ jobs:
     # `draft` is skipped on builds that are not releases; those only build.
     if: ${{ always() && inputs.tauri && needs.ci.result == 'success' && needs.draft.result != 'failure' }}
     runs-on: ${{ matrix.os }}
+    # The secrets of an environment win over the ones the caller passes; the environment itself decides which branches it admits.
+    environment: ${{ github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/')) && inputs.signing-environment || '' }}
     permissions:
       contents: write
     strategy:
@@ -233,6 +243,7 @@ jobs:
     needs: [determine-version, build, installers]
     if: ${{ always() && needs.determine-version.outputs.release == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
+    environment: ${{ inputs.app-environment }}
     permissions:
       contents: write
       issues: write
@@ -441,6 +452,7 @@ jobs:
     needs: [determine-version, publish]
     if: ${{ needs.determine-version.outputs.release == 'true' }}
     runs-on: ubuntu-latest
+    environment: ${{ inputs.app-environment }}
     permissions:
       contents: write
     steps:

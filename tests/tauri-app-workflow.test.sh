@@ -120,4 +120,18 @@ for i in apple-certificate apple-certificate-password apple-signing-identity app
   eq "$i is passed only when the run signs" ok "$r"
 done
 
+# Environments: off by default; the signing one only where a run may sign, the app one in every job that reads the app key.
+for i in signing-environment app-environment; do
+  eq "$i input is a string" string "$(q ".on.workflow_call.inputs[\"$i\"].type")"
+  eq "$i defaults to empty (off)" '' "$(q ".on.workflow_call.inputs[\"$i\"].default")"
+done
+eq "installers name the signing environment only on the default branch and release/** outside pull requests" \
+  "\${{ github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/heads/release/')) && inputs.signing-environment || '' }}" \
+  "$(q '.jobs.installers.environment')"
+for j in $(q '.jobs | keys | .[]'); do
+  body="$(yq -o=json ".jobs[\"$j\"]" "$WF")"
+  case "$body" in *secrets.TAURI_SIGNING_*|*secrets.APPLE_*) eq "only installers reads a signing key" installers "$j" ;; esac
+  case "$body" in *secrets.CI_APP_*) eq "$j reads the app key and names the app environment" '${{ inputs.app-environment }}' "$(q ".jobs[\"$j\"].environment")" ;; esac
+done
+
 [ "$failures" = 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
