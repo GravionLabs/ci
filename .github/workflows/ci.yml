@@ -216,7 +216,7 @@ jobs:
         shell: bash
         run: bash tests/tauri-app-workflow.test.sh
 
-      - name: Test rust/setup apt cache
+      - name: Test rust/setup
         shell: bash
         run: bash tests/rust-setup.test.sh
 
