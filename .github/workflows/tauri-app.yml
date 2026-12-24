@@ -50,7 +50,7 @@ on:
         type: string
         default: ''
       apt-cache-version:
-        description: 'Cache version of the Linux apt packages (Linux installer job only; the checks install no apt packages). Change it to discard the cache.'
+        description: 'Without effect: the Linux apt packages are installed directly, without a cache. Kept so that callers do not break.'
         type: string
         default: 'v1'
       installer-sidecars:

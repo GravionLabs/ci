@@ -41,7 +41,7 @@ inputs:
     required: false
     default: ''
   apt-cache-version:
-    description: 'Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again.'
+    description: 'Without effect: the Linux apt packages are installed directly, without a cache. Kept so that callers do not break.'
     required: false
     default: 'v1'
   token:

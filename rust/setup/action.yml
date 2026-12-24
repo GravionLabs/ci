@@ -39,7 +39,7 @@ inputs:
     required: false
     default: ''
   apt-cache-version:
-    description: 'Cache version of the Linux apt packages (tauri-linux-deps, linux-packages). Change it to discard the cache and download the packages again.'
+    description: 'Without effect: the Linux apt packages are installed directly, without a cache. Kept so that callers do not break.'
     required: false
     default: 'v1'
 
@@ -62,49 +62,17 @@ runs:
         list="$(echo "$list $EXTRA" | xargs)"
         echo "packages=$list" >> "$GITHUB_OUTPUT"
 
-    # The cache action keys only on the package list and `version`; the OS release is not in it, so the
-    # runner image goes into `version` (ImageOS is a runner env var, not available to expressions here).
-    - name: Compute the apt cache key
-      id: aptkey
-      if: ${{ steps.apt.outputs.packages != '' }}
-      shell: bash
-      env:
-        APT_CACHE_VERSION: ${{ inputs.apt-cache-version }}
-      run: echo "key=${RUNNER_OS}-${ImageOS:-unknown}-${APT_CACHE_VERSION}" >> "$GITHUB_OUTPUT"
-
-    # The runner image's apt index goes stale: the cache action then asks the mirror for package versions that no
-    # longer exist (404), saves an empty cache and still succeeds (GravionLabs/ci#161). Refresh the index first.
-    - name: Refresh the apt index
-      if: ${{ steps.apt.outputs.packages != '' }}
-      shell: bash
-      run: sudo apt-get update || sudo apt-get update
-
-    # Restores the .deb files from the Actions cache (key: runner image, package list, version) and installs
-    # them from the mirror only on a cache miss.
-    - name: Install Linux packages (cached)
-      if: ${{ steps.apt.outputs.packages != '' }}
-      # awalsh128/cache-apt-pkgs-action v1.6.3
-      uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
-      with:
-        packages: ${{ steps.apt.outputs.packages }}
-        version: ${{ steps.aptkey.outputs.key }}
-
-    # A cache hit (or a failed install that was cached) can leave the packages missing; install them directly then.
-    - name: Verify the Linux packages
+    # No package cache: the cache action restored the files without registering them with dpkg, so a hit installed
+    # everything again (GravionLabs/ci#335). The apt index of the runner image goes stale and the mirror then answers
+    # 404 for replaced package versions (GravionLabs/ci#161), so it is refreshed first, with one retry.
+    - name: Install Linux packages
       if: ${{ steps.apt.outputs.packages != '' }}
       shell: bash
       env:
         PACKAGES: ${{ steps.apt.outputs.packages }}
       run: |
-        missing=""
-        for p in $PACKAGES; do
-          dpkg -s "${p%%=*}" >/dev/null 2>&1 || missing="$missing ${p%%=*}"
-        done
-        if [ -n "$missing" ]; then
-          echo "::warning::Linux packages missing after the cache step (${missing# }); installing them directly"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends $PACKAGES
-        fi
+        sudo apt-get update || sudo apt-get update
+        sudo apt-get install -y --no-install-recommends $PACKAGES
 
     - name: Install the toolchain from rust-toolchain.toml
       if: ${{ inputs.toolchain == '' && hashFiles('rust-toolchain.toml', 'rust-toolchain') != '' }}
