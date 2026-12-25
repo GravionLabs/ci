@@ -1,5 +1,7 @@
 // Conventional Commit rules of the title job: the PR title and the commits of the PR (pure functions).
 
+import { isPartitionBranch } from '../readiness/readiness.mjs';
+
 const TITLE = /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?(!)?: .+/;
 
 /** Parses a title or commit subject; null when it is not a Conventional Commit. */
@@ -15,14 +17,18 @@ export function isBreaking(message) {
 }
 
 /**
- * Release PRs (head release/**) and merge-back PRs (head is the default branch) are exempt, but only from the
- * same repository: a fork's branch named main or release/x is checked like any other.
+ * Release PRs (head release/**), merge-back PRs (head is the default branch) and the merge and release PRs of
+ * partition (head partition/sync-* or partition/release-*) are exempt, but only from the same repository: a fork's
+ * branch with such a name is checked like any other.
  */
 export function isExempt(headRef, defaultBranch, sameRepo = true) {
-  return sameRepo && (/^release\//.test(headRef ?? '') || (headRef ?? '') === defaultBranch);
+  return (
+    sameRepo &&
+    (/^release\//.test(headRef ?? '') || (headRef ?? '') === defaultBranch || isPartitionBranch(headRef))
+  );
 }
 
-/** Hotfix rule: a PR into the default branch from a branch other than release/** checks every commit. */
+/** Hotfix rule: a PR into the default branch from a branch that is not exempt checks every commit. */
 export function checksEveryCommit(baseRef, headRef, defaultBranch, sameRepo = true) {
   return baseRef === defaultBranch && !isExempt(headRef, defaultBranch, sameRepo);
 }
