@@ -247,7 +247,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '26'   # node --test with a quoted glob needs Node 21+
+          node-version: '26'   # node --test expands the quoted glob itself
 
       - name: Unit tests
         shell: bash
@@ -267,7 +267,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '26'   # node --test with a quoted glob needs Node 21+
+          node-version: '26'   # node --test expands the quoted glob itself
 
       - name: Unit tests (readiness rules and run with a stubbed github client)
         shell: bash
@@ -323,7 +323,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '26'   # node --test with a quoted glob needs Node 21+
+          node-version: '26'   # node --test expands the quoted glob itself
 
       - name: Unit tests (fake GitHub API)
         shell: bash
@@ -366,7 +366,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Test the preset (jq is preinstalled)
         shell: bash

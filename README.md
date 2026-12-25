@@ -1434,7 +1434,7 @@ Sets up Node.js with `actions/setup-node`, enables the package manager globally 
 <!-- action-docs:inputs source="node/setup/action.yml" -->
 | Name                      | Description                                                                                                                             | Required | Default |
 |---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                 | No       | 26      |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                     | No       | 26      |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                | No       | npm     |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json. | No       |         |
 <!-- /action-docs:inputs -->
@@ -1458,7 +1458,7 @@ Installs dependencies and builds a Node.js project. Calls `node/setup` internall
 <!-- action-docs:inputs source="node/build/action.yml" -->
 | Name                      | Description                                                                                                                                        | Required | Default |
 |---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                            | No       | 26      |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                                | No       | 26      |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                           | No       | npm     |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json.            | No       |         |
 | `working-directory`       | Working directory containing the Node.js project                                                                                                   | No       | .       |
@@ -1485,7 +1485,7 @@ Runs lint, build, and test with a single setup and dependency installation. Wrap
 <!-- action-docs:inputs source="node/ci/action.yml" -->
 | Name                      | Description                                                                                                                             | Required | Default   |
 |---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|----------|-----------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                 | No       | 26        |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                     | No       | 26        |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                | No       | npm       |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json. | No       |           |
 | `working-directory`       | Working directory containing the Node.js project                                                                                        | No       | .         |
@@ -1518,7 +1518,7 @@ Runs Node.js unit tests with code coverage collection and result publishing. Cal
 <!-- action-docs:inputs source="node/test/action.yml" -->
 | Name                      | Description                                                                                                                                                                                                                         | Required | Default   |
 |---------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|-----------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                                                                                                             | No       | 26        |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                                                                                                                 | No       | 26        |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                                                                                                            | No       | npm       |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json.                                                                                             | No       |           |
 | `working-directory`       | Working directory containing the Node.js project                                                                                                                                                                                    | No       | .         |
