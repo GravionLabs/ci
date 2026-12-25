@@ -39,6 +39,8 @@ issues/
 └── conventions/            # Set the "[Level] " title prefix and flag missing required sections of issues
 project/
 └── needs/                  # Keep the project field Needs current (Sync-ProjectNeeds.ps1 of the github-project skill)
+security/
+└── dependabot-issues/      # One open issue per package with an open Dependabot alert
 wiki/
 └── sync/                   # Sync docs/**/*.md and README.md to the GitHub Wiki
 rust/
@@ -66,6 +68,7 @@ node/
 ├── issue-events.yml        # This repository's caller of issues.yml (workflow "Issue events")
 ├── project-needs.yml       # Central nightly Needs sync of the whole project (workflow "Project needs")
 ├── release-branch.yml      # Reusable release-branch workflow (release PR, closes merged issues, Needs sync)
+├── dependabot-alert-issues.yml # Reusable workflow: open Dependabot alerts become issues
 └── sync-wiki.yml           # Reusable Wiki sync workflow (docs → GitHub Wiki)
 ```
 
@@ -1842,7 +1845,7 @@ jobs:
 
 ### GitHub App `GravionLabs CI` (CI token)
 
-The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an installation token has its own rate limit, so CI no longer competes with local agents for the 5000 GraphQL points per hour of one user. The reusable workflows (`nuget-package.yml`, `python-package.yml`, `docker-package.yml`, `tauri-app.yml`, `release-branch.yml`) and `ci.yml` mint the token with the SHA-pinned `actions/create-github-app-token` when both secrets are set, and pass it where `GH_PAT` was used (release PR, changelog commit). The `GH_PAT` fallback was removed (#245): without the app, a step that needs it (release PR, changelog commit, `recreate-branch`) fails with an error naming the two secrets instead of silently using `github.token`; the secret `GH_PAT` is still accepted, and ignored, so a caller that passes it does not fail.
+The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an installation token has its own rate limit, so CI no longer competes with local agents for the 5000 GraphQL points per hour of one user. The reusable workflows (`nuget-package.yml`, `python-package.yml`, `docker-package.yml`, `tauri-app.yml`, `release-branch.yml`, `dependabot-alert-issues.yml`) and `ci.yml` mint the token with the SHA-pinned `actions/create-github-app-token` when both secrets are set, and pass it where `GH_PAT` was used (release PR, changelog commit). The `GH_PAT` fallback was removed (#245): without the app, a step that needs it (release PR, changelog commit, `recreate-branch`) fails with an error naming the two secrets instead of silently using `github.token`; the secret `GH_PAT` is still accepted, and ignored, so a caller that passes it does not fail.
 
 | Secret | Description |
 |---|---|
@@ -1851,7 +1854,7 @@ The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an inst
 
 Setup (maintainer, once):
 
-1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (write, Renovate sets `renovate/stability-days` and `renovate/artifacts` on its branch), Dependabot alerts (read, Renovate's `vulnerabilityAlerts`), Metadata (read). A permission added later takes effect only after the owner accepts it on the installation. No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
+1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (write, Renovate sets `renovate/stability-days` and `renovate/artifacts` on its branch), Dependabot alerts (read, Renovate's `vulnerabilityAlerts` and [`dependabot-alert-issues.yml`](#dependabot-alert-issuesyml)), Metadata (read). A permission added later takes effect only after the owner accepts it on the installation. No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
 2. Generate a private key, install the app on all GravionLabs repositories.
 3. Store `CI_APP_ID` and `CI_APP_PRIVATE_KEY` as organization or per repository secrets (a caller without `secrets: inherit` passes both: `CI_APP_ID: ${{ secrets.CI_APP_ID }}`).
 4. Add the app as bypass actor to the rulesets `main` (changelog commit on the default branch requires a pull request) and, where release PRs are created, as needed.
@@ -2286,6 +2289,61 @@ pwsh scripts/Set-RepoSecurity.ps1 -All -ImmutableReleases ci,skills,helix -Apply
 - **Self-references follow the major tag.** Every `uses: GravionLabs/ci/...` inside this repository (reusable workflows, composite actions) is `@v<major>` of the next release, so a caller on `@v1` runs the actions of the same line. `tests/self-references.test.sh` fails on `@main`, a SHA or another major; a breaking change (`feat!:`) raises them to `@v2` in the same pull request. A caller pinned to an exact `@v1.x.y` still gets the nested actions of `@v1`.
 - **The bump comes from Conventional Commits.** `ci.yml` runs `determine-version` with `conventional-commits: 'true'`: a `feat:` commit (squashed PR title) on `release/next` makes the merge into `main` a minor, `<type>!:` or a `BREAKING CHANGE:` footer a major, everything else a patch. No `+semver: minor` footer is needed; `+semver:` stays as an escape hatch. Without the rules a plain `--no-ff` merge is only a patch (GitVersion ignores the branch rule on `main`); `tests/determine-version.test.sh` asserts that, `tests/conventional-commits.test.sh` the Conventional Commit cases.
 - Patch releases come only from hotfixes merged directly into `main` (for example `1.1.1`).
+
+---
+
+## Dependabot alert issues
+
+Renovate opens a pull request for a known vulnerability, which mostly helps with direct dependencies. An alert for an indirect one with no fitting update gets an issue here.
+
+### `dependabot-alert-issues.yml`
+
+Reusable workflow that keeps one open issue per vulnerable package of the calling repository; the caller runs it daily.
+
+- An open alert of a package without such an issue creates one: advisory (GHSA, CVE, summary), severity, vulnerable range, fixed version and manifest. Further alerts of the package create no second issue and do not change its text.
+- Once no alert of the package is open (fixed, or dismissed by a person or a rule) the issue is closed with a comment.
+- The issue gets no label, so neither `ready` nor `agent:auto`: the owner releases it.
+- An issue closed by hand while an alert is still open is created again on the next run: dismiss the alert instead.
+- The workflow recognizes its issue by the hidden first line of the body and by a bot as author.
+- **In a public repository the issue makes the alert public.** Its text holds only what the advisory publishes, plus the manifest path.
+
+**Permission of the GitHub App** `GravionLabs CI` (see [GitHub App](#github-app-gravionlabs-ci-ci-token)): the repository permissions **Dependabot alerts (read)** and **Issues (write)**, accepted on the installation. The token is limited to these two and to the calling repository; the `GITHUB_TOKEN` cannot read the alerts. Without the secrets or a permission, or with Dependabot alerts turned off in the repository, the run fails instead of reading this as "no alerts".
+
+```yaml
+# .github/workflows/dependabot-alert-issues.yml
+name: Dependabot alert issues
+on:
+  schedule:
+    - cron: '37 4 * * *'   # daily, off the full hour
+  workflow_dispatch:
+permissions: {}
+jobs:
+  alerts:
+    uses: GravionLabs/ci/.github/workflows/dependabot-alert-issues.yml@v1
+    secrets: inherit
+```
+
+| Input | Required | Default | Description |
+|---|---|---|---|
+| `app-environment` | No | `""` | GitHub environment of the calling repository that holds the two secrets; it must admit the default branch |
+
+| Secret | Required | Description |
+|---|---|---|
+| `CI_APP_ID`, `CI_APP_PRIVATE_KEY` | Yes (from the caller or the environment) | GitHub App `GravionLabs CI` |
+
+### `security/dependabot-issues`
+
+The action behind the workflow, run with `actions/github-script`; nothing is checked out.
+
+**Inputs**
+
+<!-- action-docs:inputs source="security/dependabot-issues/action.yml" -->
+| Name    | Description                                                                                                                  | Required | Default |
+|---------|------------------------------------------------------------------------------------------------------------------------------|----------|---------|
+| `token` | Installation token of a GitHub App with Dependabot alerts (read) and Issues (write); the GITHUB_TOKEN cannot read the alerts | **Yes**  | —       |
+<!-- /action-docs:inputs -->
+
+Tests: `node --test "tests/security/*.test.mjs"` (fake GitHub API), `bash tests/dependabot-alert-issues-workflow.test.sh`.
 
 ---
 
