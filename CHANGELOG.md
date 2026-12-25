@@ -6,6 +6,16 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.32.0] — 2026-12-25
+
+### Bug Fixes
+- **rust**: Install the Linux packages directly without a cache (#335) (#382)
+
+
+### Features
+- **tauri**: Take the signing and app keys from environments of the caller (#383) (#384)
+
+
 ## [1.31.0] — 2026-12-20
 
 ### Features
