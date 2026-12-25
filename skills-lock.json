@@ -7,13 +7,6 @@
       "skillPath": "skills/github/github-project/SKILL.md",
       "computedHash": "383df19c6f01579e13b0ab95a44e0e52ee88eb31ae238ca70373d5b5ef9fb38a",
       "commit": "474afe4b24896933bd05fa4aad3df6103356b9ac"
-    },
-    "ts-mcp-server-generator": {
-      "source": "GravionLabs/skills",
-      "sourceType": "github",
-      "skillPath": "skills/ts/ts-mcp-server-generator/SKILL.md",
-      "computedHash": "742317d452352ea48c82914768ce6e0e6e69745e628e09b70996f93ae707e690",
-      "commit": "0315734f8cd2209d4d1fabc33c019fe0fef50314"
     }
   }
 }
