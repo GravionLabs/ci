@@ -1,0 +1,22 @@
+name: Dependabot alert issues
+description: >-
+  Keeps one open issue per vulnerable package of the calling repository: creates it for an open Dependabot alert and
+  closes it with a comment once no alert of the package is open. The token needs Dependabot alerts (read) and
+  issues (write); the GITHUB_TOKEN cannot read the alerts. No checkout.
+
+inputs:
+  token:
+    description: Installation token of a GitHub App with Dependabot alerts (read) and Issues (write); the GITHUB_TOKEN cannot read the alerts
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ inputs.token }}
+        script: |
+          const { default: run } = await import(`${process.env.ACTION_PATH}/run.mjs`);
+          await run({ github, context, core });
