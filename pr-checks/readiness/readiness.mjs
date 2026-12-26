@@ -30,8 +30,25 @@ export function isReleaseBranch(ref) {
  * `Closes #n` line.
  */
 export function isDependencyBotPr(pr) {
+  return /^(renovate|dependabot)\//.test(pr.head?.ref ?? '') && isSameRepo(pr);
+}
+
+/** The branches partition opens pull requests from for a merge (`partition/sync-*`) or a release (`partition/release-*`). */
+export function isPartitionBranch(ref) {
+  return /^partition\/(sync|release)-/.test(ref ?? '');
+}
+
+/**
+ * A merge or release pull request of partition: it belongs to no issue. Only from this repository, never a fork, whose
+ * branch names anyone can choose.
+ */
+export function isPartitionPr(pr) {
+  return isPartitionBranch(pr.head?.ref) && isSameRepo(pr);
+}
+
+function isSameRepo(pr) {
   const headRepo = pr.head?.repo?.full_name;
-  return /^(renovate|dependabot)\//.test(pr.head?.ref ?? '') && !!headRepo && headRepo === pr.base?.repo?.full_name;
+  return !!headRepo && headRepo === pr.base?.repo?.full_name;
 }
 
 /**

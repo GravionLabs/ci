@@ -2,7 +2,8 @@ name: PR title
 description: >-
   Fails when the pull request title is not a Conventional Commit, when it contradicts the commits (a breaking
   commit needs `!` in the title, a feat commit needs a feat title) or, for a PR into the default branch from a
-  branch other than release/**, when a commit is not a Conventional Commit. Release and merge-back PRs are exempt.
+  branch that is not exempt, when a commit is not a Conventional Commit. Release and merge-back PRs and the merge and
+  release PRs of partition (partition/sync-* and partition/release-* branches of this repository) are exempt.
   Run it on `pull_request`; the token needs `pull-requests: read`.
 
 inputs:
