@@ -223,6 +223,35 @@ describe('run', () => {
     }
   });
 
+  it('passes a matched path without an ADR on a merge or release branch of partition (#392)', async () => {
+    for (const ref of ['partition/sync-1070-abc-def', 'partition/release-12-1']) {
+      const h = harness({ head: { ref }, files: [file('src/a.cs')] });
+      await run(h);
+      assert.deepEqual(h.calls.failed, [], ref);
+      assert.ok(h.calls.summary.includes(`partition merge or release branch \`${ref}\``), h.calls.summary);
+    }
+  });
+
+  it('keeps failing a partition-like branch of a fork and another branch below partition/ (#392)', async () => {
+    const fork = { name: 'r', full_name: 'fork/r', owner: { login: 'fork' } };
+    for (const head of [{ ref: 'partition/sync-1-a-b', repo: fork }, { ref: 'partition/release-1-1', repo: fork }, { ref: 'partition/392-x' }]) {
+      const h = harness({ head, files: [file('src/a.cs')] });
+      await run(h);
+      assert.match(h.calls.failed[0] ?? '', /src\/a\.cs/, head.ref);
+    }
+  });
+
+  it('keeps the needs-decision rule on a partition branch (#392)', async () => {
+    const h = harness({
+      head: { ref: 'partition/sync-1-a-b' },
+      body: 'Closes #7',
+      files: [file('src/a.cs')],
+      issues: { 7: { labels: [{ name: 'needs-decision' }] } },
+    });
+    await run(h);
+    assert.match(h.calls.failed[0], /#7 has the label `needs-decision`/);
+  });
+
   it('keeps the needs-decision rule on a Renovate branch', async () => {
     const h = harness({
       head: { ref: 'renovate/vite-6.x' },

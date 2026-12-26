@@ -1,12 +1,15 @@
 # Reusable pull request checks. Call it from a workflow on `pull_request` (see README, "pr-checks.yml").
-# - readiness: the PR body closes an issue (Closes|Fixes|Resolves #n; release, Renovate and Dependabot PRs are exempt) and each
-#   closed issue is ready: none of the not-ready labels, no open "blocked by" issue.
+# - readiness: the PR body closes an issue (Closes|Fixes|Resolves #n; release, Renovate and Dependabot PRs and the partition/sync-*
+#   and partition/release-* branches of this repository are exempt) and each closed issue is ready:
+#   none of the not-ready labels, no open "blocked by" issue.
 # - adr: a PR that touches governance.adrPaths (.agents/config.json of the base branch) or closes a needs-decision issue
-#   adds or changes an ADR in governance.adrDir; new ADRs have a Status line and a free number.
+#   adds or changes an ADR in governance.adrDir; new ADRs have a Status line and a free number. Renovate, Dependabot and
+#   partition merge or release PRs need no ADR for a matched path.
 # - spec: a PR that changes files under a glob of governance.specMap (base branch) also changes the mapped spec; specMode
 #   warn (default) warns, require fails; a PR body line "no spec change needed" turns a failure into a warning.
 # - title: the PR title is a Conventional Commit and agrees with the commits (breaking -> "!", feat commit -> feat title);
-#   a PR into the default branch from a non-release branch (hotfix) needs Conventional Commits only. Release and merge-back PRs are exempt.
+#   a PR into the default branch from a branch that is not exempt (hotfix) needs Conventional Commits only. Release, merge-back and partition
+#   merge or release PRs are exempt.
 # - persistence: the added lines install no background persistence (scheduled tasks, Run keys, autostart, services,
 #   LaunchAgents, systemd timers, cron) and installer scripts start no script host; a file referencing an accepted ADR
 #   with `persistence-allowed: <path>` passes (ci#231).
@@ -72,7 +75,7 @@ on:
         required: false
         default: 'needs-refinement,needs-decision'
       require-issue:
-        description: 'Fail a PR that closes no issue; PRs from release/** branches and renovate/** or dependabot/** branches of this repository are exempt'
+        description: 'Fail a PR that closes no issue; PRs from release/** branches and renovate/**, dependabot/**, partition/sync-* or partition/release-* branches of this repository are exempt'
         type: boolean
         required: false
         default: true
