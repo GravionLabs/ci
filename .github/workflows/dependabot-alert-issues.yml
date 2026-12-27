@@ -1,0 +1,65 @@
+# Reusable workflow: keeps one open issue per vulnerable package of the calling repository (security/dependabot-issues).
+# The caller triggers it on a daily schedule; this file has no triggers of its own.
+# Token: an installation token of the GitHub App GravionLabs CI (secrets CI_APP_ID and CI_APP_PRIVATE_KEY), limited to
+# Dependabot alerts (read) and Issues (write). The GITHUB_TOKEN cannot read the alerts, so it gets no permission at all.
+# A missing secret or a permission the app was not granted fails the run. No checkout.
+name: Dependabot alert issues
+
+on:
+  workflow_call:
+    inputs:
+      app-environment:
+        description: 'GitHub environment of the calling repository that holds CI_APP_ID and CI_APP_PRIVATE_KEY, e.g. ci-app; it must admit the default branch. Empty: no environment, the secrets come from the caller'
+        type: string
+        required: false
+        default: ''
+    secrets:
+      CI_APP_ID:
+        description: 'ID of the GitHub App GravionLabs CI'
+        required: false
+      CI_APP_PRIVATE_KEY:
+        description: 'Private key (PEM) of the GitHub App GravionLabs CI'
+        required: false
+
+permissions: {}
+
+jobs:
+  dependabot-alert-issues:
+    name: Dependabot alert issues
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.app-environment }}
+    permissions: {}
+    # two runs at once would both create the issue
+    concurrency:
+      group: dependabot-alert-issues-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Check CI app
+        id: app
+        shell: bash
+        env:
+          HAS_APP: ${{ secrets.CI_APP_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' }}
+        run: echo "present=$HAS_APP" >> "$GITHUB_OUTPUT"
+
+      - name: Require CI app
+        if: steps.app.outputs.present != 'true'
+        shell: bash
+        run: |
+          echo "::error::CI_APP_ID and CI_APP_PRIVATE_KEY are required (pass secrets: inherit or the secrets): the GITHUB_TOKEN cannot read the Dependabot alerts."
+          exit 1
+
+      - name: Create CI app token
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-vulnerability-alerts: read
+          permission-issues: write
+
+      - name: Sync issues with the alerts
+        uses: GravionLabs/ci/security/dependabot-issues@v1
+        with:
+          token: ${{ steps.app-token.outputs.token }}

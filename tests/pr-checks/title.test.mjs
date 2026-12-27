@@ -168,6 +168,27 @@ describe('run', () => {
     await run(h);
     assert.equal(h.calls.failed.length, 1);
   });
+  it('exempts the merge and release PRs of partition (#392)', async () => {
+    for (const head of ['partition/sync-1070-abc-def', 'partition/release-12-1']) {
+      for (const base of ['release/next', 'main']) {
+        const h = harness({ title: 'Merge main', head, base, commits: ['feat!: a', 'wip'] });
+        await run(h);
+        assert.deepEqual(h.calls.failed, [], `${head} into ${base}`);
+        assert.match(h.calls.summary, /Exempt/);
+      }
+    }
+  });
+  it('checks a partition-like branch of a fork and another branch below partition/ (#392)', async () => {
+    for (const [head, headRepo] of [
+      ['partition/sync-1-a-b', 'fork/r'],
+      ['partition/release-1-1', 'fork/r'],
+      ['partition/392-x', 'o/r'],
+    ]) {
+      const h = harness({ title: 'nope', head, headRepo });
+      await run(h);
+      assert.equal(h.calls.failed.length, 1, `${headRepo}:${head}`);
+    }
+  });
   it('checks every commit of a hotfix into main', async () => {
     const h = harness({ title: 'fix: x', head: 'fix/9-x', base: 'main', commits: ['fix: a', 'oops'] });
     await run(h);

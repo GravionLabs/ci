@@ -14,7 +14,7 @@ export default async function run({ github, context, core }) {
 
   if (isExempt(pr.head.ref, defaultBranch, sameRepo)) {
     core.notice(`PR from ${pr.head.ref} is exempt from the title check.`);
-    await summary('Exempt (release or merge-back PR).');
+    await summary('Exempt (release, merge-back or partition PR).');
     return;
   }
 

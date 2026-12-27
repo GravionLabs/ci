@@ -3,7 +3,7 @@ description: 'Sets up Node.js with cache and package manager'
 
 inputs:
   node-version:
-    description: 'Version of Node.js to use (e.g. 24, 26)'
+    description: 'Version of Node.js to use (e.g. 26)'
     required: false
     default: '26'
   package-manager:

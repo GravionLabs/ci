@@ -193,6 +193,34 @@ describe('run', () => {
     assert.match(h.calls.failed[0], /closes no issue/);
   });
 
+  for (const head of ['partition/sync-1070-abc1234-def5678', 'partition/release-12-1']) {
+    it(`exempts the ${head.split('-')[0]}-* branch of this repository from require-issue (#392)`, async () => {
+      const h = harness({ body: '', head });
+      await run({ ...h, inputs: inputs() });
+      assert.deepEqual(h.calls.failed, []);
+    });
+
+    it(`does not exempt the ${head.split('-')[0]}-* branch of a fork (#392)`, async () => {
+      const h = harness({ body: '', head, headRepo: 'evil/r' });
+      await run({ ...h, inputs: inputs() });
+      assert.match(h.calls.failed[0], /closes no issue/);
+    });
+
+    it(`still checks the issues a ${head.split('-')[0]}-* PR closes (#392)`, async () => {
+      const h = harness({ body: 'Closes #1', head, issues: { 1: { labels: ['needs-decision'] } } });
+      await run({ ...h, inputs: inputs() });
+      assert.match(h.calls.failed[0], /needs-decision/);
+    });
+  }
+
+  it('does not exempt another branch below partition/ (#392)', async () => {
+    for (const head of ['partition/392-x', 'partition/sync', 'partition/releases-1', 'feat/partition/sync-1']) {
+      const h = harness({ body: '', head });
+      await run({ ...h, inputs: inputs() });
+      assert.match(h.calls.failed[0] ?? '', /closes no issue/, head);
+    }
+  });
+
   it('still checks the issues a Renovate PR closes', async () => {
     const h = harness({ body: 'Closes #1', head: 'renovate/x', issues: { 1: { labels: ['needs-decision'] } } });
     await run({ ...h, inputs: inputs() });

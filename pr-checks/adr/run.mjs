@@ -1,4 +1,4 @@
-import { closingRefs, isDependencyBotPr } from '../readiness/readiness.mjs';
+import { closingRefs, isDependencyBotPr, isPartitionPr } from '../readiness/readiness.mjs';
 import {
   classifyFiles,
   matchPaths,
@@ -72,10 +72,12 @@ export default async function run({ github, context, core }) {
     }
   }
 
-  // A Renovate or Dependabot pull request is a dependency update: the matched paths need no ADR, everything else still applies.
-  const dependencyBot = isDependencyBotPr(pr);
+  // A Renovate or Dependabot pull request is a dependency update, a merge or release pull request of partition carries
+  // changes already reviewed: the matched paths need no ADR, everything else still applies.
+  const exemption =
+    (isDependencyBotPr(pr) && 'dependency update branch') || (isPartitionPr(pr) && 'partition merge or release branch');
   if (adrFiles.length === 0) {
-    if (matched.length && !dependencyBot) {
+    if (matched.length && !exemption) {
       problems.push(
         `No added or changed ${governance.adrDir}/*.md although the PR touches ${governance.adrPaths.join(', ')}: ${matched.join(', ')}`,
       );
@@ -114,6 +116,6 @@ export default async function run({ github, context, core }) {
 
   if (problems.length) return fail();
   if (adrFiles.length) return summary(`ADR present: ${adrFiles.join(', ')}`);
-  if (matched.length) return skip(`No ADR required for ${matched.join(', ')}: dependency update branch \`${pr.head.ref}\`.`);
+  if (matched.length) return skip(`No ADR required for ${matched.join(', ')}: ${exemption} \`${pr.head.ref}\`.`);
   return summary('No ADR required: no matched path, no closed issue with `needs-decision`.');
 }

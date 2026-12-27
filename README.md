@@ -39,6 +39,8 @@ issues/
 └── conventions/            # Set the "[Level] " title prefix and flag missing required sections of issues
 project/
 └── needs/                  # Keep the project field Needs current (Sync-ProjectNeeds.ps1 of the github-project skill)
+security/
+└── dependabot-issues/      # One open issue per package with an open Dependabot alert
 wiki/
 └── sync/                   # Sync docs/**/*.md and README.md to the GitHub Wiki
 rust/
@@ -66,6 +68,7 @@ node/
 ├── issue-events.yml        # This repository's caller of issues.yml (workflow "Issue events")
 ├── project-needs.yml       # Central nightly Needs sync of the whole project (workflow "Project needs")
 ├── release-branch.yml      # Reusable release-branch workflow (release PR, closes merged issues, Needs sync)
+├── dependabot-alert-issues.yml # Reusable workflow: open Dependabot alerts become issues
 └── sync-wiki.yml           # Reusable Wiki sync workflow (docs → GitHub Wiki)
 ```
 
@@ -890,10 +893,10 @@ Test: `bash tests/close-milestones.test.sh` (fake `gh`).
 
 Reusable workflow with the pull request checks of a repository. Call it from a workflow on `pull_request`; it checks out no code and runs with `permissions: {}` at the top and the least per job.
 
-- **`readiness`** (input `readiness`): runs [`pr-checks/readiness`](#pr-checksreadiness). The PR body must close at least one issue (`Closes|Fixes|Resolves #n`; PRs from `release/**` are exempt, input `require-issue`), and each closed issue must have none of the `not-ready-labels` and no open "blocked by" issue. The job summary lists every problem.
-- **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. A PR from a `renovate/**` or `dependabot/**` branch of this repository is a dependency update: its matched paths need no ADR and the summary names the branch (the `needs-decision` rule still applies). Needs `contents: read`, `issues: read`, `pull-requests: read`.
+- **`readiness`** (input `readiness`): runs [`pr-checks/readiness`](#pr-checksreadiness). The PR body must close at least one issue (`Closes|Fixes|Resolves #n`; PRs from `release/**`, and `renovate/**`, `dependabot/**`, `partition/sync-*` and `partition/release-*` branches of this repository are exempt, input `require-issue`), and each closed issue must have none of the `not-ready-labels` and no open "blocked by" issue. The job summary lists every problem.
+- **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. A PR from a `renovate/**` or `dependabot/**` branch of this repository is a dependency update: its matched paths need no ADR and the summary names the branch (the `needs-decision` rule still applies). The same holds for a merge or release pull request of partition (`partition/sync-*` or `partition/release-*` branch of this repository). Needs `contents: read`, `issues: read`, `pull-requests: read`.
 - **`spec`** (input `spec`): runs [`pr-checks/spec`](#pr-checksspec). It reads `governance.specMap` and `governance.specMode` from `.agents/config.json` of the **base** branch; without a map it is skipped green with a notice. For each map entry (glob to spec path or list of spec paths) with a changed file under the glob but none of its specs changed, `specMode: warn` (default) writes a warning annotation and the summary and passes, `require` fails. A line `no spec change needed` in the PR body turns the failure into a warning, named in the summary. Tests and `.md` files under the globs are not counted. Needs `contents: read`, `pull-requests: read`.
-- **`title`** (input `title`): runs [`pr-checks/title`](#pr-checkstitle). The PR title, read through the API (so also after an `edited` event), must match `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+`. It must agree with the commits (`pulls/<nr>/commits`): if a commit has `!` after its type or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer the title needs `!`, and if a commit is `feat:` the title must be `feat`. A PR into the default branch from a branch other than `release/**` (hotfix) also needs every commit to be a Conventional Commit (merge commits are ignored; the API lists at most 250 commits). Release PRs from `release/**` and merge-back PRs (head is the default branch) of the same repository are exempt; a fork branch with such a name is checked. Needs `pull-requests: read`.
+- **`title`** (input `title`): runs [`pr-checks/title`](#pr-checkstitle). The PR title, read through the API (so also after an `edited` event), must match `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+`. It must agree with the commits (`pulls/<nr>/commits`): if a commit has `!` after its type or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer the title needs `!`, and if a commit is `feat:` the title must be `feat`. A PR into the default branch from a branch that is not exempt (hotfix) also needs every commit to be a Conventional Commit (merge commits are ignored; the API lists at most 250 commits). Release PRs from `release/**` and merge-back PRs (head is the default branch) of the same repository are exempt, and so are the merge and release PRs of partition (`partition/sync-*` or `partition/release-*` branch of this repository); a fork branch with such a name is checked. Needs `pull-requests: read`.
 - **`workflows`** (input `workflows`, default `false`; job `changes` decides): runs [`pr-checks/workflows`](#pr-checksworkflows) when the pull request changes a file under `.github/`; skipped otherwise.
 - **`persistence`** (input `persistence`): runs [`pr-checks/persistence`](#pr-checkspersistence). Fails a PR whose added lines install background persistence (scheduled tasks, Run keys, autostart, services, LaunchAgents, systemd timers, cron) or whose installer scripts start a script host; a file that references an accepted ADR with `persistence-allowed: <path>` passes. Needs `contents: read`, `pull-requests: read`.
 - **`result`**, named **`PR checks`**: needs every job, runs always, fails when a job failed or was cancelled and passes on skipped jobs. **This is the only check a ruleset requires**; job names may change, this one must not.
@@ -906,7 +909,7 @@ Reusable workflow with the pull request checks of a repository. Call it from a w
 | `title` | `true` | Run the title job |
 | `persistence` | `true` | Run the persistence job |
 | `not-ready-labels` | `needs-refinement,needs-decision` | Labels that make a closed issue not ready |
-| `require-issue` | `true` | Fail a PR that closes no issue (release, Renovate and Dependabot PRs exempt) |
+| `require-issue` | `true` | Fail a PR that closes no issue (release, Renovate, Dependabot and partition merge or release PRs exempt) |
 | `retarget`, `release-branch` | | Deprecated no-ops, kept for one major. The retarget job is gone: a pull request may target the default branch; `release/next` is for the work of a milestone |
 
 The `governance` keys of `.agents/config.json` (names fixed here; GravionLabs/skills#65 that documents them in the skills is pending):
@@ -953,19 +956,19 @@ Tests: `node --test "tests/pr-checks/*.test.mjs"` and `bash tests/pr-checks-work
 
 ### `pr-checks/readiness`
 
-Fails when a pull request closes no issue (release, Renovate and Dependabot PRs exempt) or closes an issue that is not ready: it carries a not-ready label or is blocked by an issue that is still open. Run it on `pull_request`; needs `issues: read` and `pull-requests: read`. The PR body is read through the API, so an edit after the event is seen.
+Fails when a pull request closes no issue (release, Renovate and Dependabot PRs exempt, as are the `partition/sync-*` and `partition/release-*` branches of this repository) or closes an issue that is not ready: it carries a not-ready label or is blocked by an issue that is still open. Run it on `pull_request`; needs `issues: read` and `pull-requests: read`. The PR body is read through the API, so an edit after the event is seen.
 
 <!-- action-docs:inputs source="pr-checks/readiness/action.yml" -->
-| Name               | Description                                                                                                                                                 | Required | Default                         |
-|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
-| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                                         | No       | needs-refinement,needs-decision |
-| `require-issue`    | Fail when the PR body closes no issue; PRs from release/** branches and renovate/** or dependabot/** branches of this repository are exempt (true or false) | No       | true                            |
-| `token`            | Token with issues and pull-requests read access                                                                                                             | No       | ${{ github.token }}             |
+| Name               | Description                                                                                                                                                                                        | Required | Default                         |
+|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------------------------------|
+| `not-ready-labels` | Comma-separated labels that make an issue not ready                                                                                                                                                | No       | needs-refinement,needs-decision |
+| `require-issue`    | Fail when the PR body closes no issue; PRs from release/** branches and renovate/**, dependabot/**, partition/sync-* or partition/release-* branches of this repository are exempt (true or false) | No       | true                            |
+| `token`            | Token with issues and pull-requests read access                                                                                                                                                    | No       | ${{ github.token }}             |
 <!-- /action-docs:inputs -->
 
 ### `pr-checks/title`
 
-Fails when the pull request title is not a Conventional Commit, contradicts the commits (breaking commit without `!`, `feat:` commit under another type) or, for a hotfix PR into the default branch, when a commit is not a Conventional Commit. Release and merge-back PRs are exempt. Needs `pull-requests: read`.
+Fails when the pull request title is not a Conventional Commit, contradicts the commits (breaking commit without `!`, `feat:` commit under another type) or, for a hotfix PR into the default branch, when a commit is not a Conventional Commit. Release and merge-back PRs and the merge and release PRs of partition (`partition/sync-*` and `partition/release-*` branches of this repository) are exempt. Needs `pull-requests: read`.
 
 <!-- action-docs:inputs source="pr-checks/title/action.yml" -->
 | Name    | Description                          | Required | Default             |
@@ -975,7 +978,7 @@ Fails when the pull request title is not a Conventional Commit, contradicts the 
 
 ### `pr-checks/adr`
 
-Fails when a pull request touches `governance.adrPaths` (or closes an issue labelled `needs-decision`) without an added or changed ADR in `governance.adrDir`, or adds an ADR without a valid `Status:` line or with a number already used on the base branch. A renamed file counts by its new name; a deleted ADR does not count. A pull request from a `renovate/**` or `dependabot/**` branch of this repository (never a fork) is a dependency update: it needs no ADR for an `adrPaths` match and the summary names the head branch; the `needs-decision` rule and the checks of new ADRs still apply. Config is read from the base branch through the API; without `governance.adrPaths` the action is skipped green. Needs `contents: read`, `issues: read`, `pull-requests: read`.
+Fails when a pull request touches `governance.adrPaths` (or closes an issue labelled `needs-decision`) without an added or changed ADR in `governance.adrDir`, or adds an ADR without a valid `Status:` line or with a number already used on the base branch. A renamed file counts by its new name; a deleted ADR does not count. A pull request from a `renovate/**` or `dependabot/**` branch of this repository (never a fork) is a dependency update: it needs no ADR for an `adrPaths` match and the summary names the head branch; the `needs-decision` rule and the checks of new ADRs still apply. The same holds for a merge or release pull request of partition (`partition/sync-*` or `partition/release-*` branch of this repository). Config is read from the base branch through the API; without `governance.adrPaths` the action is skipped green. Needs `contents: read`, `issues: read`, `pull-requests: read`.
 
 Limits: glob patterns support `**`, `*` and `?` but not `{a,b}` or `[...]` (such a pattern never matches). `governance.adrDir` is required once `governance.adrPaths` is set. The Status rule needs a `Status:` line; a `## Status` heading does not count.
 
@@ -1431,7 +1434,7 @@ Sets up Node.js with `actions/setup-node`, enables the package manager globally 
 <!-- action-docs:inputs source="node/setup/action.yml" -->
 | Name                      | Description                                                                                                                             | Required | Default |
 |---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                 | No       | 26      |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                     | No       | 26      |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                | No       | npm     |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json. | No       |         |
 <!-- /action-docs:inputs -->
@@ -1455,7 +1458,7 @@ Installs dependencies and builds a Node.js project. Calls `node/setup` internall
 <!-- action-docs:inputs source="node/build/action.yml" -->
 | Name                      | Description                                                                                                                                        | Required | Default |
 |---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|----------|---------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                            | No       | 26      |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                                | No       | 26      |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                           | No       | npm     |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json.            | No       |         |
 | `working-directory`       | Working directory containing the Node.js project                                                                                                   | No       | .       |
@@ -1482,7 +1485,7 @@ Runs lint, build, and test with a single setup and dependency installation. Wrap
 <!-- action-docs:inputs source="node/ci/action.yml" -->
 | Name                      | Description                                                                                                                             | Required | Default   |
 |---------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|----------|-----------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                 | No       | 26        |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                     | No       | 26        |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                | No       | npm       |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json. | No       |           |
 | `working-directory`       | Working directory containing the Node.js project                                                                                        | No       | .         |
@@ -1515,7 +1518,7 @@ Runs Node.js unit tests with code coverage collection and result publishing. Cal
 <!-- action-docs:inputs source="node/test/action.yml" -->
 | Name                      | Description                                                                                                                                                                                                                         | Required | Default   |
 |---------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|-----------|
-| `node-version`            | Version of Node.js to use (e.g. 24, 26)                                                                                                                                                                                             | No       | 26        |
+| `node-version`            | Version of Node.js to use (e.g. 26)                                                                                                                                                                                                 | No       | 26        |
 | `package-manager`         | Package manager to use (npm, pnpm, yarn)                                                                                                                                                                                            | No       | npm       |
 | `package-manager-version` | Version of the package manager to install (e.g. pnpm 11.6.0). Leave empty to auto-detect from the packageManager field in package.json.                                                                                             | No       |           |
 | `working-directory`       | Working directory containing the Node.js project                                                                                                                                                                                    | No       | .         |
@@ -1842,7 +1845,7 @@ jobs:
 
 ### GitHub App `GravionLabs CI` (CI token)
 
-The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an installation token has its own rate limit, so CI no longer competes with local agents for the 5000 GraphQL points per hour of one user. The reusable workflows (`nuget-package.yml`, `python-package.yml`, `docker-package.yml`, `tauri-app.yml`, `release-branch.yml`) and `ci.yml` mint the token with the SHA-pinned `actions/create-github-app-token` when both secrets are set, and pass it where `GH_PAT` was used (release PR, changelog commit). The `GH_PAT` fallback was removed (#245): without the app, a step that needs it (release PR, changelog commit, `recreate-branch`) fails with an error naming the two secrets instead of silently using `github.token`; the secret `GH_PAT` is still accepted, and ignored, so a caller that passes it does not fail.
+The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an installation token has its own rate limit, so CI no longer competes with local agents for the 5000 GraphQL points per hour of one user. The reusable workflows (`nuget-package.yml`, `python-package.yml`, `docker-package.yml`, `tauri-app.yml`, `release-branch.yml`, `dependabot-alert-issues.yml`) and `ci.yml` mint the token with the SHA-pinned `actions/create-github-app-token` when both secrets are set, and pass it where `GH_PAT` was used (release PR, changelog commit). The `GH_PAT` fallback was removed (#245): without the app, a step that needs it (release PR, changelog commit, `recreate-branch`) fails with an error naming the two secrets instead of silently using `github.token`; the secret `GH_PAT` is still accepted, and ignored, so a caller that passes it does not fail.
 
 | Secret | Description |
 |---|---|
@@ -1851,7 +1854,7 @@ The CI automation runs as a GitHub App instead of the user PAT `GH_PAT`: an inst
 
 Setup (maintainer, once):
 
-1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (write, Renovate sets `renovate/stability-days` and `renovate/artifacts` on its branch), Dependabot alerts (read, Renovate's `vulnerabilityAlerts`), Metadata (read). A permission added later takes effect only after the owner accepts it on the installation. No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
+1. Create the app `GravionLabs CI` (Settings > Developer settings > GitHub Apps) with the repository permissions Contents (write), Issues (write), Pull requests (write), Workflows (write, Renovate updates workflow files), Checks (read), Commit statuses (write, Renovate sets `renovate/stability-days` and `renovate/artifacts` on its branch), Dependabot alerts (read, Renovate's `vulnerabilityAlerts` and [`dependabot-alert-issues.yml`](#dependabot-alert-issuesyml)), Metadata (read). A permission added later takes effect only after the owner accepts it on the installation. No webhook. Projects permissions do not help: an app cannot access a project owned by a user (see below).
 2. Generate a private key, install the app on all GravionLabs repositories.
 3. Store `CI_APP_ID` and `CI_APP_PRIVATE_KEY` as organization or per repository secrets (a caller without `secrets: inherit` passes both: `CI_APP_ID: ${{ secrets.CI_APP_ID }}`).
 4. Add the app as bypass actor to the rulesets `main` (changelog commit on the default branch requires a pull request) and, where release PRs are created, as needed.
@@ -2286,6 +2289,61 @@ pwsh scripts/Set-RepoSecurity.ps1 -All -ImmutableReleases ci,skills,helix -Apply
 - **Self-references follow the major tag.** Every `uses: GravionLabs/ci/...` inside this repository (reusable workflows, composite actions) is `@v<major>` of the next release, so a caller on `@v1` runs the actions of the same line. `tests/self-references.test.sh` fails on `@main`, a SHA or another major; a breaking change (`feat!:`) raises them to `@v2` in the same pull request. A caller pinned to an exact `@v1.x.y` still gets the nested actions of `@v1`.
 - **The bump comes from Conventional Commits.** `ci.yml` runs `determine-version` with `conventional-commits: 'true'`: a `feat:` commit (squashed PR title) on `release/next` makes the merge into `main` a minor, `<type>!:` or a `BREAKING CHANGE:` footer a major, everything else a patch. No `+semver: minor` footer is needed; `+semver:` stays as an escape hatch. Without the rules a plain `--no-ff` merge is only a patch (GitVersion ignores the branch rule on `main`); `tests/determine-version.test.sh` asserts that, `tests/conventional-commits.test.sh` the Conventional Commit cases.
 - Patch releases come only from hotfixes merged directly into `main` (for example `1.1.1`).
+
+---
+
+## Dependabot alert issues
+
+Renovate opens a pull request for a known vulnerability, which mostly helps with direct dependencies. An alert for an indirect one with no fitting update gets an issue here.
+
+### `dependabot-alert-issues.yml`
+
+Reusable workflow that keeps one open issue per vulnerable package of the calling repository; the caller runs it daily.
+
+- An open alert of a package without such an issue creates one: advisory (GHSA, CVE, summary), severity, vulnerable range, fixed version and manifest. Further alerts of the package create no second issue and do not change its text.
+- Once no alert of the package is open (fixed, or dismissed by a person or a rule) the issue is closed with a comment.
+- The issue gets no label, so neither `ready` nor `agent:auto`: the owner releases it.
+- An issue closed by hand while an alert is still open is created again on the next run: dismiss the alert instead.
+- The workflow recognizes its issue by the hidden first line of the body and by a bot as author.
+- **In a public repository the issue makes the alert public.** Its text holds only what the advisory publishes, plus the manifest path.
+
+**Permission of the GitHub App** `GravionLabs CI` (see [GitHub App](#github-app-gravionlabs-ci-ci-token)): the repository permissions **Dependabot alerts (read)** and **Issues (write)**, accepted on the installation. The token is limited to these two and to the calling repository; the `GITHUB_TOKEN` cannot read the alerts. Without the secrets or a permission, or with Dependabot alerts turned off in the repository, the run fails instead of reading this as "no alerts".
+
+```yaml
+# .github/workflows/dependabot-alert-issues.yml
+name: Dependabot alert issues
+on:
+  schedule:
+    - cron: '37 4 * * *'   # daily, off the full hour
+  workflow_dispatch:
+permissions: {}
+jobs:
+  alerts:
+    uses: GravionLabs/ci/.github/workflows/dependabot-alert-issues.yml@v1
+    secrets: inherit
+```
+
+| Input | Required | Default | Description |
+|---|---|---|---|
+| `app-environment` | No | `""` | GitHub environment of the calling repository that holds the two secrets; it must admit the default branch |
+
+| Secret | Required | Description |
+|---|---|---|
+| `CI_APP_ID`, `CI_APP_PRIVATE_KEY` | Yes (from the caller or the environment) | GitHub App `GravionLabs CI` |
+
+### `security/dependabot-issues`
+
+The action behind the workflow, run with `actions/github-script`; nothing is checked out.
+
+**Inputs**
+
+<!-- action-docs:inputs source="security/dependabot-issues/action.yml" -->
+| Name    | Description                                                                                                                  | Required | Default |
+|---------|------------------------------------------------------------------------------------------------------------------------------|----------|---------|
+| `token` | Installation token of a GitHub App with Dependabot alerts (read) and Issues (write); the GITHUB_TOKEN cannot read the alerts | **Yes**  | —       |
+<!-- /action-docs:inputs -->
+
+Tests: `node --test "tests/security/*.test.mjs"` (fake GitHub API), `bash tests/dependabot-alert-issues-workflow.test.sh`.
 
 ---
 

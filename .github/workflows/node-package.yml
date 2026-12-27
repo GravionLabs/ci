@@ -8,7 +8,7 @@ on:
   workflow_call:
     inputs:
       node-version:
-        description: 'Node.js version to use (e.g. 24, 26)'
+        description: 'Node.js version to use (e.g. 26)'
         type: string
         required: false
         default: '26'

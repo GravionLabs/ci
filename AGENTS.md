@@ -2,7 +2,7 @@
 
 ## Repository
 
-`GravionLabs/ci` provides reusable GitHub Actions composite actions (`<area>/<name>/action.yml`) and reusable workflows (`.github/workflows/`) for .NET, Python, Node, Docker, Rust and Tauri CI/CD, plus issue, pull request and release automation. There is no application code. Every repository of GravionLabs calls it at `@v1`.
+`GravionLabs/ci` provides reusable GitHub Actions composite actions (`<area>/<name>/action.yml`) and reusable workflows (`.github/workflows/`) for .NET, Python, Node, Docker, Rust and Tauri CI/CD, plus issue, pull request, release and security alert automation. There is no application code. Every repository of GravionLabs calls it at `@v1`.
 
 Behavior, inputs and secrets: the action or workflow file and `README.md`. Project standard: `docs/project-standard.md`.
 
@@ -52,7 +52,7 @@ Release PR, changelog commit, major tag and Renovate use an installation token o
 | What | Command |
 |---|---|
 | Shell tests | `bash tests/<name>.test.sh` (some need `yq`, `jq`) |
-| Node tests | `node --test "issues/conventions/*.test.mjs"`, `node --test "tests/pr-checks/*.test.mjs"` (quote the glob) |
+| Node tests | `node --test "issues/conventions/*.test.mjs"`, `node --test "tests/pr-checks/*.test.mjs"`, `node --test "tests/security/*.test.mjs"` (quote the glob) |
 | Vitest (`tests/project/`, needs pwsh) | `npm ci && npm test` |
 | README tables current | `python3 scripts/generate_docs.py --check` |
 
