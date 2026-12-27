@@ -475,6 +475,8 @@ jobs:
 
 Creates and pushes a git tag. Idempotent — skips silently if the tag already exists.
 
+A push that the remote rejects with `missing necessary objects` (it does not see the commit pushed just before yet) is tried again after 5, 15 and 45 seconds, four tries in total; the log names every try and why. When all of them fail, the step fails and says how often it tried. Any other rejection (a ruleset, a missing permission, the tag exists on the remote) fails at once with the message of git.
+
 > **Prerequisite:** The calling workflow must grant `permissions: contents: write`.
 
 **Usage:**
