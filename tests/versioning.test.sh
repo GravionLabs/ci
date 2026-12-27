@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for versioning/mark-merged-issues/mark.sh, versioning/close-merged-issues/close.sh and the label removal in
-# versioning/close-release-issues/close.sh against a fake gh (tests/stub/gh). Run: bash tests/versioning.test.sh
+# versioning/close-release-issues/close.sh against a fake gh (tests/stub/gh), and for the other versioning scripts
+# below (create-version-tag/tag.sh with a fake git). Run: bash tests/versioning.test.sh
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -724,6 +725,59 @@ hasnt "dry run: no merge call" "pr merge" "$log"
 am_fixture
 out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1)
 hasnt "off: no auto-merge line" "Auto-merge" "$out"
+
+echo "# create-version-tag: retry of a rejected tag push"
+TAG_SH="$ROOT/versioning/create-version-tag/tag.sh"
+# tag_fixture <rejected pushes> [message of git]: stubs git (rejects the first <n> pushes) and sleep (logs the wait)
+tag_fixture() {
+  setup
+  cat > "$GH_FIX/git" <<'STUB'
+#!/usr/bin/env bash
+echo "git $*" >> "$GH_LOG"
+case "$1" in
+  rev-parse) [ -e "$GH_FIX/tag-exists" ] ;;
+  push)
+    [ "$(grep -c '^git push' "$GH_LOG")" -gt "$(cat "$GH_FIX/rejects")" ] && exit 0
+    cat "$GH_FIX/message" >&2; exit 1 ;;
+esac
+STUB
+  printf '#!/usr/bin/env bash\necho "sleep $*" >> "$GH_LOG"\n' > "$GH_FIX/sleep"
+  chmod +x "$GH_FIX/git" "$GH_FIX/sleep"
+  echo "$1" > "$GH_FIX/rejects"
+  echo "${2:- ! [remote rejected] v1.2.3 -> v1.2.3 (missing necessary objects)}" > "$GH_FIX/message"
+}
+run_tag() { out=$(PATH="$GH_FIX:$PATH" TAG=v1.2.3 bash "$TAG_SH" 2>&1); code=$?; log=$(cat "$GH_LOG"); }
+
+has "the action runs tag.sh" 'bash "$GITHUB_ACTION_PATH/tag.sh"' "$(cat "$ROOT/versioning/create-version-tag/action.yml")"
+tag_fixture 0; run_tag
+[ "$code" = 0 ] && ok "first try: exit 0" || fail "exit $code: $out"
+count_is "first try: one push" "git push origin v1.2.3" 1 "$log"
+has "first try: logged" "try 1 of 4 (first push)" "$out"
+hasnt "first try: no wait" "sleep" "$log"
+tag_fixture 1; run_tag
+[ "$code" = 0 ] && ok "second try: exit 0" || fail "exit $code: $out"
+count_is "second try: two pushes" "git push origin v1.2.3" 2 "$log"
+has "second try: logged with the reason" "try 2 of 4 (the remote rejected the last try with 'missing necessary objects')" "$out"
+has "second try: success reported" "Created and pushed tag v1.2.3." "$out"
+tag_fixture 9; run_tag
+[ "$code" = 1 ] && ok "all tries fail: exit 1" || fail "exit $code: $out"
+count_is "all tries fail: four pushes" "git push origin v1.2.3" 4 "$log"
+[ "$(grep '^sleep' <<<"$log")" = $'sleep 5\nsleep 15\nsleep 45' ] && ok "waits 5, 15, 45" || fail "waits: $log"
+has "all tries fail: says how often" "::error::Push of tag v1.2.3 failed: tried 4 times" "$out"
+has "all tries fail: removes the local tag" "git tag -d v1.2.3" "$log"
+tag_fixture 9; TAG_PUSH_WAITS="0 0 0" run_tag
+[ "$(grep '^sleep' <<<"$log")" = $'sleep 0\nsleep 0\nsleep 0' ] && ok "waits are a variable" || fail "waits: $log"
+for message in "! [remote rejected] v1.2.3 (push declined due to repository rule violations)" \
+    "remote: Permission to o/r.git denied to github-actions[bot]." "! [rejected] v1.2.3 -> v1.2.3 (already exists)"; do
+  tag_fixture 9 "$message"; run_tag
+  [ "$code" = 1 ] && ok "other rejection: exit 1" || fail "exit $code: $out"
+  count_is "other rejection: no second try" "git push" 1 "$log"
+  has "other rejection: message of git" "$message" "$out"
+done
+tag_fixture 0; touch "$GH_FIX/tag-exists"; run_tag
+[ "$code" = 0 ] && ok "existing tag: exit 0" || fail "exit $code: $out"
+has "existing tag: skipped" "Tag v1.2.3 already exists — skipping." "$out"
+hasnt "existing tag: no push" "git push" "$log"
 
 echo
 echo "$((total - failures))/$total passed"

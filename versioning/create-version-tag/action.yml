@@ -1,7 +1,8 @@
 name: 'Create Version Tag'
 description: >
   Creates and pushes a git tag for the given version. Idempotent: skips
-  silently if the tag already exists.
+  silently if the tag already exists. A push rejected with "missing necessary
+  objects" is tried again, four times in total.
   Requires contents: write permission in the calling workflow.
 
 inputs:
@@ -20,13 +21,4 @@ runs:
       shell: bash
       env:
         TAG: ${{ inputs.tag-prefix }}${{ inputs.version }}
-      run: |
-        if git rev-parse "$TAG" >/dev/null 2>&1; then
-          echo "Tag $TAG already exists — skipping."
-        else
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "Created and pushed tag $TAG."
-        fi
+      run: bash "$GITHUB_ACTION_PATH/tag.sh"
