@@ -31,8 +31,7 @@ rules:
 
   unpinned-uses:
     ignore:
-      # `GravionLabs/ci/...@v1` is the moving major tag of this repository. AGENTS.md ("Self-references follow the major
-      # tag", tests/self-references.test.sh) requires it: a caller on @v1 then runs the actions of the same line, and
+      # `GravionLabs/ci/...@v1` is the moving major tag of this repository. tests/self-references.test.sh requires it: a caller on @v1 then runs the actions of the same line, and
       # `v1` is protected by the ruleset `major tags` (only the CI app moves it). Third-party actions are pinned to a
       # commit SHA (tests/pinned-actions.test.sh) and never appear here.
       - angular-package.yml

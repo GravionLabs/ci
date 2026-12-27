@@ -22,6 +22,19 @@ unpinned() {
   done
 }
 
+FIX='Fix: write it as `owner/action@<40-character commit SHA of a release tag> # v<x.y.z>` (git ls-remote https://github.com/<owner>/<action> "refs/tags/v<x.y.z>^{}").'
+
+# Prints the findings and how to fix them; returns 1 when there are any.
+report() {
+  local out
+  out=$(unpinned "$1")
+  [ -n "$out" ] || return 0
+  echo "FAIL - third-party actions without a commit SHA and version comment:"
+  echo "$out"
+  echo "$FIX"
+  return 1
+}
+
 if [ $# -eq 0 ]; then
   failures=0
   # Self-test: the check must find the forms it exists for.
@@ -39,11 +52,13 @@ if [ $# -eq 0 ]; then
   if [ "$found" = 4 ]; then echo "ok   - self-test: tag, bare SHA, major-only comment and branch are reported"
   else echo "FAIL - self-test: expected 4 findings, got $found"; unpinned "$tmp"; failures=1; fi
 
-  out=$(unpinned "$ROOT")
-  if [ -z "$out" ]; then echo "ok   - every third-party action is pinned to a commit SHA with a version comment"
-  else echo "FAIL - third-party actions without a commit SHA and version comment:"; echo "$out"; failures=1; fi
+  msg=$(report "$tmp")
+  if printf '%s\n' "$msg" | grep -qF "$FIX"; then echo "ok   - self-test: the failure names the form of a pin and where the SHA comes from"
+  else echo "FAIL - self-test: the failure does not name the fix"; failures=1; fi
+
+  if report "$ROOT"; then echo "ok   - every third-party action is pinned to a commit SHA with a version comment"
+  else failures=1; fi
   exit $failures
 fi
 
-out=$(unpinned "$ROOT")
-[ -z "$out" ] || { echo "$out"; exit 1; }
+report "$ROOT"
