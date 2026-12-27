@@ -19,7 +19,7 @@ Behavior, inputs and secrets: the action or workflow file and `README.md`. Proje
 - Third-party actions are pinned to the commit of a release tag: `owner/action@<40-character SHA> # v<x.y.z>`. Take the SHA from the tag (`git ls-remote https://github.com/<owner>/<action> 'refs/tags/v<x.y.z>^{}'`, without `^{}` for a lightweight tag), never from elsewhere.
 - Self-references follow the major tag: every `uses: GravionLabs/ci/...` in this repository is `@v1`; a breaking change (`feat!:`) raises them to `@v2` in the same PR.
 - `.agents/skills/github-project/` is installed from GravionLabs/skills (`skills-lock.json`): update it with `/skills-manage update`, never edit it here.
-- PR checks: the check name `PR checks` is the only one the rulesets require; do not rename it.
+- PR checks: `pr-checks.yml` is one job with a step per check; its name `PR checks` is the only check the rulesets require, do not rename it.
 
 ### Parameter naming
 

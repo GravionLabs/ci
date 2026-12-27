@@ -63,7 +63,7 @@ node/
 ├── node-package.yml        # Reusable Node.js Package CI/CD workflow
 ├── angular-package.yml     # Reusable Angular Package CI/CD workflow (Angular CLI defaults)
 ├── tauri-app.yml           # Reusable Rust CLI and Tauri 2 app workflow (version → checks → binaries ‖ installers → publish → changelog)
-├── pr-checks.yml           # Reusable PR checks workflow (readiness and ADR checks, aggregate "PR checks")
+├── pr-checks.yml           # Reusable PR checks workflow (all checks in one job "PR checks")
 ├── issues.yml              # Reusable issue workflow (add to project, title/section conventions, project Needs)
 ├── issue-events.yml        # This repository's caller of issues.yml (workflow "Issue events")
 ├── project-needs.yml       # Central nightly Needs sync of the whole project (workflow "Project needs")
@@ -891,25 +891,30 @@ Test: `bash tests/close-milestones.test.sh` (fake `gh`).
 
 ### `pr-checks.yml`
 
-Reusable workflow with the pull request checks of a repository. Call it from a workflow on `pull_request`; it checks out no code and runs with `permissions: {}` at the top and the least per job.
+Reusable workflow with the pull request checks of a repository. Call it from a workflow on `pull_request`; it runs all checks as steps of **one job, `PR checks`**, so a pull request takes one runner and waits in the queue once. It runs with `permissions: {}` at the top; the job has `contents: read`, `issues: read` and `pull-requests: read`. Only the `workflows` check checks out the repository.
+
+Every check is a step of its own. A failed check does not keep the later ones from running, and the job fails when one of them failed; a check that is switched off is skipped and does not fail the job. **`PR checks` is the only check a ruleset requires**; this name must not change.
+
+The steps, in this order:
 
 - **`readiness`** (input `readiness`): runs [`pr-checks/readiness`](#pr-checksreadiness). The PR body must close at least one issue (`Closes|Fixes|Resolves #n`; PRs from `release/**`, and `renovate/**`, `dependabot/**`, `partition/sync-*` and `partition/release-*` branches of this repository are exempt, input `require-issue`), and each closed issue must have none of the `not-ready-labels` and no open "blocked by" issue. The job summary lists every problem.
 - **`adr`** (input `adr`): runs [`pr-checks/adr`](#pr-checksadr). It reads `.agents/config.json` of the **base** branch; without `governance.adrPaths` it is skipped green with a notice. A PR whose changed files match `governance.adrPaths` (globs), or that closes an issue labelled `needs-decision`, must add or change a `<governance.adrDir>/*.md`; a new ADR needs a `Status:` line (`Proposed`, `Accepted`, `Superseded`, `Deprecated`) and a number not used in `adrDir` of the base branch. A label of `governance.skipLabels` (default `skip-adr`) skips the check and the summary says so. A PR from a `renovate/**` or `dependabot/**` branch of this repository is a dependency update: its matched paths need no ADR and the summary names the branch (the `needs-decision` rule still applies). The same holds for a merge or release pull request of partition (`partition/sync-*` or `partition/release-*` branch of this repository). Needs `contents: read`, `issues: read`, `pull-requests: read`.
 - **`spec`** (input `spec`): runs [`pr-checks/spec`](#pr-checksspec). It reads `governance.specMap` and `governance.specMode` from `.agents/config.json` of the **base** branch; without a map it is skipped green with a notice. For each map entry (glob to spec path or list of spec paths) with a changed file under the glob but none of its specs changed, `specMode: warn` (default) writes a warning annotation and the summary and passes, `require` fails. A line `no spec change needed` in the PR body turns the failure into a warning, named in the summary. Tests and `.md` files under the globs are not counted. Needs `contents: read`, `pull-requests: read`.
 - **`title`** (input `title`): runs [`pr-checks/title`](#pr-checkstitle). The PR title, read through the API (so also after an `edited` event), must match `^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]+\))?!?: .+`. It must agree with the commits (`pulls/<nr>/commits`): if a commit has `!` after its type or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer the title needs `!`, and if a commit is `feat:` the title must be `feat`. A PR into the default branch from a branch that is not exempt (hotfix) also needs every commit to be a Conventional Commit (merge commits are ignored; the API lists at most 250 commits). Release PRs from `release/**` and merge-back PRs (head is the default branch) of the same repository are exempt, and so are the merge and release PRs of partition (`partition/sync-*` or `partition/release-*` branch of this repository); a fork branch with such a name is checked. Needs `pull-requests: read`.
-- **`workflows`** (input `workflows`, default `false`; job `changes` decides): runs [`pr-checks/workflows`](#pr-checksworkflows) when the pull request changes a file under `.github/`; skipped otherwise.
 - **`persistence`** (input `persistence`): runs [`pr-checks/persistence`](#pr-checkspersistence). Fails a PR whose added lines install background persistence (scheduled tasks, Run keys, autostart, services, LaunchAgents, systemd timers, cron) or whose installer scripts start a script host; a file that references an accepted ADR with `persistence-allowed: <path>` passes. Needs `contents: read`, `pull-requests: read`.
-- **`result`**, named **`PR checks`**: needs every job, runs always, fails when a job failed or was cancelled and passes on skipped jobs. **This is the only check a ruleset requires**; job names may change, this one must not.
+- **`workflows`** (input `workflows`, default `false`; last): a step reads the changed files through the API; only when one is under `.github/` the repository is checked out and [`pr-checks/workflows`](#pr-checksworkflows) runs, otherwise both are skipped.
 
 | Input | Default | Description |
 |---|---|---|
-| `readiness` | `true` | Run the readiness job |
-| `adr` | `true` | Run the adr job |
-| `spec` | `true` | Run the spec job |
-| `title` | `true` | Run the title job |
-| `persistence` | `true` | Run the persistence job |
+| `readiness` | `true` | Run the readiness check |
+| `adr` | `true` | Run the adr check |
+| `spec` | `true` | Run the spec check |
+| `title` | `true` | Run the title check |
+| `persistence` | `true` | Run the persistence check |
 | `not-ready-labels` | `needs-refinement,needs-decision` | Labels that make a closed issue not ready |
 | `require-issue` | `true` | Fail a PR that closes no issue (release, Renovate, Dependabot and partition merge or release PRs exempt) |
+| `workflows` | `false` | Run the workflows check |
+| `workflows-baseline` | `.github/workflows-baseline.json` | Baseline file of the workflows check |
 | `retarget`, `release-branch` | | Deprecated no-ops, kept for one major. The retarget job is gone: a pull request may target the default branch; `release/next` is for the work of a milestone |
 
 The `governance` keys of `.agents/config.json` (names fixed here; GravionLabs/skills#65 that documents them in the skills is pending):
@@ -1035,9 +1040,9 @@ Lints the workflows and actions of a repository with `actionlint` (shellcheck of
 - **Intended findings** (for example the `GravionLabs/ci@v1` self-references of ci) belong in `.github/zizmor.yml` of the repository with a reason, not in the baseline; the file is honored.
 - The tools run in pinned versions (`zizmor-version`, `actionlint-version` with the SHA-256 of the release archive). The job of the repository needs a checkout before the action, with `persist-credentials: false`.
 
-In `pr-checks.yml` the job `workflows` (input `workflows`, **default `false`**: a repository switches it on once it has its baseline; input `workflows-baseline` names another file) runs the action only when the pull request changes a file under `.github/` (the job `changes` reads the file list through the API); otherwise the job is skipped and `PR checks` stays green. Needs `contents: read` (and `pull-requests: read` for `changes`). This is the only job of `pr-checks.yml` that checks out the repository; it runs on `pull_request`, so a fork PR gets a read-only token and no secret.
+In `pr-checks.yml` the `workflows` check (input `workflows`, **default `false`**: a repository switches it on once it has its baseline; input `workflows-baseline` names another file) is the last part of the job `PR checks`: the action runs only when the pull request changes a file under `.github/` (a step before it reads the file list through the API); otherwise the checkout and the lint are skipped. This is the only part of `pr-checks.yml` that checks out the repository; it runs on `pull_request`, so a fork PR gets a read-only token and no secret.
 
-Tests: `node --test "tests/pr-checks/workflows.test.mjs"` (rules and entry point) and `bash tests/pr-checks-workflow.test.sh` (jobs, permissions, checkout).
+Tests: `node --test "tests/pr-checks/workflows.test.mjs"` (rules and entry point) and `bash tests/pr-checks-workflow.test.sh` (steps, permissions, checkout).
 
 <!-- action-docs:inputs source="pr-checks/workflows/action.yml" -->
 | Name                 | Description                                                                    | Required | Default                                                          |
