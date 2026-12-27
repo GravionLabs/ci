@@ -1,10 +1,12 @@
 name: 'Create GitHub Release'
 description: >
-  Creates a version tag and a GitHub Release.
+  Creates a version tag and a GitHub Release, or completes the draft release of the version.
+  The changelog commit and the tag are pushed in one atomic push: the remote gets both or neither.
   Optionally uses git-cliff to auto-generate release notes from Conventional Commits.
   When cliff-config is set, git-cliff generates the notes and can also update CHANGELOG.md.
   Falls back to extracting a section from a CHANGELOG.md, then to GitHub auto-generated notes.
-  Skips silently if the release already exists, so a re-run completes a tag without release.
+  Skips silently if the release is published already, so a re-run completes a tag without release.
+  With the tag on origin nothing is committed and the tagged commit is released.
   Checks the API rate limit before the first write and retries rate-limit errors after the reset
   (at most 15 minutes), then fails with a clear message. Marks pre-release automatically
   when the version contains a pre-release identifier (e.g. 1.2.3-alpha.4).
@@ -36,7 +38,7 @@ inputs:
   update-changelog:
     description: >
       When cliff-config is set, regenerate CHANGELOG.md from the full git history
-      and commit it (with [skip ci]) before creating the release tag.
+      and commit it (with [skip ci]); the commit and the release tag are pushed together.
     required: false
     default: 'false'
   version-command:
@@ -45,6 +47,16 @@ inputs:
       1.0.0-rc.1), before the changelog commit, to write the version into project files. Every file
       it changes is committed together with the changelog in the one [skip ci] commit that gets
       tagged. Empty = off.
+    required: false
+    default: ''
+  expected-commit:
+    description: >
+      The commit that was built (usually github.sha). When the action has something to commit
+      (version-command or update-changelog), the tip of the branch must be this commit, or the release
+      commit of the same tag directly on top of it; else the action fails before its first write.
+      With nothing to commit, this commit is tagged and the notes come from its history, also when
+      the branch has moved on. A tag that exists must be on this commit or on its release commit.
+      Empty = the tip of the branch is released.
     required: false
     default: ''
   close-issues:
@@ -78,7 +90,7 @@ inputs:
     default: 'true'
   publish:
     description: >
-      "false" leaves the release a draft (also a draft left by an earlier run) for a caller that attaches
+      "false" leaves the release a draft (also a draft that existed before) for a caller that attaches
       more assets in later jobs and publishes it itself. close-issues and close-milestones are then skipped,
       so nothing closes before the release is public: the caller runs them after publishing.
     required: false
@@ -116,6 +128,15 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
       run: bash "${{ github.action_path }}/rate-limit.sh" check
 
+    - name: Check out the commit to release
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag-prefix }}${{ inputs.version }}
+        CHANGELOG: ${{ inputs.changelog-file }}
+        COMMIT: ${{ (inputs.cliff-config != '' && inputs.update-changelog == 'true') || inputs.version-command != '' }}
+        EXPECTED_COMMIT: ${{ inputs.expected-commit }}
+      run: bash "${{ github.action_path }}/commit-release.sh" prepare
+
     - name: Run version command
       if: ${{ inputs.version-command != '' }}
       shell: bash
@@ -141,13 +162,13 @@ runs:
       env:
         OUTPUT: ${{ inputs.changelog-file }}
 
-    - name: Commit updated CHANGELOG.md
-      if: ${{ (inputs.cliff-config != '' && inputs.update-changelog == 'true') || inputs.version-command != '' }}
+    - name: Commit and tag the release in one push
       shell: bash
       env:
         TAG: ${{ inputs.tag-prefix }}${{ inputs.version }}
         CHANGELOG: ${{ inputs.changelog-file }}
         VERSION_COMMAND: ${{ inputs.version-command }}
+        COMMIT: ${{ (inputs.cliff-config != '' && inputs.update-changelog == 'true') || inputs.version-command != '' }}
       run: bash "${{ github.action_path }}/commit-release.sh"
 
     - name: Create version tag
