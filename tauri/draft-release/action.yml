@@ -1,5 +1,5 @@
 name: 'Tauri draft release'
-description: 'Creates the draft GitHub release for a version once, or finds the draft that exists, so that parallel installer jobs all upload into the same release'
+description: 'Creates the draft GitHub release for a version once, or finds the draft that exists, so that parallel installer jobs all upload into the same release. A draft made for another commit is used again without its old files; a published version fails'
 
 inputs:
   version:
@@ -32,16 +32,4 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag-prefix }}${{ inputs.version }}
         REPO: ${{ github.repository }}
-      run: |
-        id=$(gh api "repos/$REPO/releases" --paginate \
-          --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id" | head -n1)
-        if [ -z "$id" ]; then
-          id=$(gh api -X POST "repos/$REPO/releases" \
-            -f tag_name="$TAG" -f name="$TAG" -f target_commitish="$GITHUB_SHA" \
-            -F draft=true --jq .id)
-          echo "Created the draft $TAG ($id)"
-        else
-          echo "Found the draft $TAG ($id)"
-        fi
-        echo "id=$id" >> "$GITHUB_OUTPUT"
-        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      run: bash "${{ github.action_path }}/draft.sh"
