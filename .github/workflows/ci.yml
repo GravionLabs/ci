@@ -275,7 +275,7 @@ jobs:
 
       - name: Test pr-checks.yml invariants
         shell: bash
-        # inputs, permissions, no checkout, aggregate job "PR checks" against sample needs results
+        # inputs, permissions, the one job "PR checks" with a step per check, the changed files script against a stub gh
         run: bash tests/pr-checks-workflow.test.sh
 
       - name: Test vitepress-pages.yml invariants

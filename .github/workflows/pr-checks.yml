@@ -1,4 +1,7 @@
 # Reusable pull request checks. Call it from a workflow on `pull_request` (see README, "pr-checks.yml").
+# All checks are steps of one job, "PR checks", so a pull request takes one runner and waits in the queue once (ci#395).
+# Every step runs even after a failed one (`!cancelled()`, never `continue-on-error`), and the job fails when one failed;
+# a check that is switched off is skipped. The job name is the only name a ruleset requires: it must not change.
 # - readiness: the PR body closes an issue (Closes|Fixes|Resolves #n; release, Renovate and Dependabot PRs and the partition/sync-*
 #   and partition/release-* branches of this repository are exempt) and each closed issue is ready:
 #   none of the not-ready labels, no open "blocked by" issue.
@@ -15,47 +18,45 @@
 #   with `persistence-allowed: <path>` passes (ci#231).
 # - workflows: actionlint and zizmor lint `.github/` when the PR changes a file there and compare the findings with the
 #   baseline of the repository (a ratchet: a new finding fails, a fixed one must leave the baseline); opt-in (`workflows`,
-#   default false) until the repository has its baseline (ci#316). The only job that checks out the repository.
-# - result ("PR checks"): needs every job above, runs always, fails when one failed or was cancelled, passes on skipped.
-#   This is the only name a ruleset requires; job names may change, this one must not.
-# Only the `workflows` job checks out the repository (read-only, no credentials kept); titles and bodies are read through the API only, never through ${{ }}.
+#   default false) until the repository has its baseline (ci#316). These are the last steps.
+# Only the workflows check checks out the repository (read-only, no credentials kept); titles and bodies are read through the API only, never through ${{ }}.
 name: PR checks
 
 on:
   workflow_call:
     inputs:
       readiness:
-        description: 'Run the readiness job'
+        description: 'Run the readiness check'
         type: boolean
         required: false
         default: true
       adr:
-        description: 'Run the adr job'
+        description: 'Run the adr check'
         type: boolean
         required: false
         default: true
       spec:
-        description: 'Run the spec job'
+        description: 'Run the spec check'
         type: boolean
         required: false
         default: true
       title:
-        description: 'Run the title job (Conventional Commit title and commits)'
+        description: 'Run the title check (Conventional Commit title and commits)'
         type: boolean
         required: false
         default: true
       persistence:
-        description: 'Run the persistence job (no scheduled tasks, autostart, services, launch agents, timers, cron)'
+        description: 'Run the persistence check (no scheduled tasks, autostart, services, launch agents, timers, cron)'
         type: boolean
         required: false
         default: true
       workflows:
-        description: 'Run the workflows job (actionlint and zizmor against a baseline, only when the PR changes .github/); needs the baseline file'
+        description: 'Run the workflows check (actionlint and zizmor against a baseline, only when the PR changes .github/); needs the baseline file'
         type: boolean
         required: false
         default: false
       workflows-baseline:
-        description: 'Baseline file of the workflows job, relative to the repository root'
+        description: 'Baseline file of the workflows check, relative to the repository root'
         type: string
         required: false
         default: '.github/workflows-baseline.json'
@@ -83,84 +84,49 @@ on:
 permissions: {}
 
 jobs:
-  readiness:
-    name: Readiness
-    if: inputs.readiness
+  checks:
+    name: PR checks
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: read
       pull-requests: read
     steps:
-      - name: Check readiness of the closed issues
+      - name: 'Readiness: the closed issues are ready'
+        if: ${{ !cancelled() && inputs.readiness }}
         uses: GravionLabs/ci/pr-checks/readiness@v1
         with:
           not-ready-labels: ${{ inputs.not-ready-labels }}
           require-issue: ${{ inputs.require-issue }}
           token: ${{ github.token }}
 
-  adr:
-    name: ADR
-    if: inputs.adr
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - name: Check the ADR of the pull request
+      - name: 'ADR: the decision is recorded'
+        if: ${{ !cancelled() && inputs.adr }}
         uses: GravionLabs/ci/pr-checks/adr@v1
         with:
           token: ${{ github.token }}
 
-  spec:
-    name: Spec
-    if: inputs.spec
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check the spec of the pull request
+      - name: 'Spec: the mapped spec changes with the code'
+        if: ${{ !cancelled() && inputs.spec }}
         uses: GravionLabs/ci/pr-checks/spec@v1
         with:
           token: ${{ github.token }}
 
-  title:
-    name: Title
-    if: inputs.title
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      - name: Check the title and commits of the pull request
+      - name: 'Title: Conventional Commit title and commits'
+        if: ${{ !cancelled() && inputs.title }}
         uses: GravionLabs/ci/pr-checks/title@v1
         with:
           token: ${{ github.token }}
 
-  persistence:
-    name: Persistence
-    if: inputs.persistence
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check the pull request for background persistence
+      - name: 'Persistence: no background persistence'
+        if: ${{ !cancelled() && inputs.persistence }}
         uses: GravionLabs/ci/pr-checks/persistence@v1
         with:
           token: ${{ github.token }}
 
-  changes:
-    name: Changed files
-    if: inputs.workflows
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      workflows: ${{ steps.files.outputs.workflows }}
-    steps:
-      - name: Look for changed files under .github/
+      - name: 'Workflows: look for changed files under .github/'
         id: files
+        if: ${{ !cancelled() && inputs.workflows }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,39 +137,16 @@ jobs:
           count=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | grep -c '^\.github/' || true)
           if [ "$count" -gt 0 ]; then echo "workflows=true" >> "$GITHUB_OUTPUT"; else echo "workflows=false" >> "$GITHUB_OUTPUT"; fi
 
-  workflows:
-    name: Workflows
-    needs: changes
-    if: inputs.workflows && needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Check out the repository
+      - name: 'Workflows: check out the repository'
+        id: checkout
+        if: ${{ !cancelled() && inputs.workflows && steps.files.outputs.workflows == 'true' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Lint the workflows against the baseline
+
+      - name: 'Workflows: lint against the baseline'
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 10
         uses: GravionLabs/ci/pr-checks/workflows@v1
         with:
           baseline: ${{ inputs.workflows-baseline }}
-
-  result:
-    name: PR checks
-    if: always()
-    needs: [readiness, adr, spec, title, persistence, changes, workflows]
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Aggregate the results
-        shell: bash
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          bad=$(jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | "\(.key): \(.value.result)"' <<<"$NEEDS")
-          if [ -n "$bad" ]; then
-            echo "::error::Failed checks:"$'\n'"$bad"
-            exit 1
-          fi
-          echo "All checks passed or were skipped."
