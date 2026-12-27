@@ -6,6 +6,12 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.33.1] — 2026-12-27
+
+### Performance
+- **pr-checks**: Run all pull request checks in one job (#395) (#396)
+
+
 ## [1.33.0] — 2026-12-27
 
 ### Features
