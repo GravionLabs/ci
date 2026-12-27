@@ -1,6 +1,6 @@
 # Copilot Instructions — GravionLabs/ci
 
-> For a complete architecture overview and action reference, read `AGENTS.md` first.
+> For the rules of this repository read `AGENTS.md` first; the action reference is `README.md`.
 
 ## What this repository is
 

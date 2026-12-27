@@ -27,6 +27,7 @@ if [ "$total" -eq 0 ]; then echo "FAIL - no self-references found (grep broken?)
 if [ -n "$bad" ]; then
   echo "FAIL - self-references not at $WANT:"
   printf '%s\n' "$bad" | sed 's/^/  /'
+  echo "Fix: end every reference to GravionLabs/ci in this repository with $WANT; a breaking change (feat!:) raises all of them in the same pull request."
   exit 1
 fi
 echo "ok   - $total self-references at $WANT"
