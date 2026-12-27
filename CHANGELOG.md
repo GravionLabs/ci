@@ -6,6 +6,13 @@ Callers should pin to a major version tag (e.g. `@v1`) rather than `@main`.
 
 ---
 
+## [1.33.0] — 2026-12-27
+
+### Features
+- **security**: Open Dependabot alerts become issues in their repository (#388)
+- **pr-checks**: Exempt partition merge and release pull requests (#392) (#393)
+
+
 ## [1.32.0] — 2026-12-25
 
 ### Bug Fixes
