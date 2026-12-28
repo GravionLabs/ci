@@ -665,13 +665,13 @@ has "deprecation warning also on a no-op run" "::warning::versioning/mark-merged
 echo "# release-pr: recreated branch without commits ahead opens no PR"
 RELEASE_PR="$ROOT/versioning/release-pr/release-pr.sh"
 setup; fix repo-view-o_r '{"defaultBranchRef":{"name":"main"}}'
-fix "GET_repos_o_r_compare_main...release_1.5" '{"ahead_by":0,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"commits":[]}'
+fix "GET_repos_o_r_compare_main...release_1.5" '{"ahead_by":0,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"commits":[],"files":[]}'
 out=$(RELEASE_BRANCH=release/1.5 bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
 [ "$code" = 0 ] && ok "exit 0" || fail "exit $code"
 has "says nothing to do" "no commits ahead" "$out"
 hasnt "no PR created" "pr create" "$log"
 setup; fix repo-view-o_r '{"defaultBranchRef":{"name":"main"}}'
-fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":0,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"commits":[]}'
+fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":0,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"commits":[],"files":[]}'
 out=$(RELEASE_BRANCH=release/next DRY_RUN=true bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
 [ "$code" = 0 ] && ok "release/next without commits: exit 0" || fail "exit $code"
 has "release/next without commits: nothing to do" "no commits ahead" "$out"
@@ -685,7 +685,7 @@ has "other branch: nothing to do" "nothing to do" "$out"
 echo "# release-pr: dry run for release/next and release/<x.y>"
 for b in next 1.5; do
   setup; fix repo-view-o_r '{"defaultBranchRef":{"name":"main"}}'
-  fix "GET_repos_o_r_compare_main...release_$b" '{"ahead_by":2,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}}'
+  fix "GET_repos_o_r_compare_main...release_$b" '{"ahead_by":2,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"files":[{"filename":"a"}]}'
   fix pr-list '[{"number":7,"title":"fix: a","author":{"login":"al"},"body":"Closes #42","mergedAt":"2026-02-01T00:00:00Z"}]'
   out=$(RELEASE_BRANCH=release/$b DRY_RUN=true bash "$RELEASE_PR" 2>&1); code=$?
   [ "$code" = 0 ] && ok "release/$b: exit 0" || fail "release/$b exit $code"
@@ -697,7 +697,7 @@ done
 echo "# release-pr: auto-merge (#347)"
 am_fixture() {
   setup; fix repo-view-o_r '{"defaultBranchRef":{"name":"main"}}'
-  fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":2,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}}'
+  fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":2,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"files":[{"filename":"a"}]}'
   fix pr-list '[{"number":7,"title":"fix: a","author":{"login":"al"},"body":"Closes #42","mergedAt":"2026-02-01T00:00:00Z"}]'
   fix pr-view-7 '{"title":"old","body":"old"}'
 }
@@ -725,6 +725,43 @@ hasnt "dry run: no merge call" "pr merge" "$log"
 am_fixture
 out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1)
 hasnt "off: no auto-merge line" "Auto-merge" "$out"
+
+echo "# release-pr: commits ahead without a changed file (#398)"
+# nofile_fixture <open PR list>: release/next is ahead of main by a merge commit that changes no file
+nofile_fixture() {
+  am_fixture
+  fix "GET_repos_o_r_compare_main...release_next" '{"ahead_by":1,"merge_base_commit":{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}},"files":[]}'
+  fix pr-list "$1"
+}
+for dry in false true; do
+  for open in '[]' '[{"number":7}]'; do
+    case="no file, dry run $dry, open PRs $open"
+    nofile_fixture "$open"
+    out=$(RELEASE_BRANCH=release/next AUTO_MERGE=true DRY_RUN=$dry bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+    [ "$code" = 0 ] && ok "$case: exit 0" || fail "$case: exit $code: $out"
+    has "$case: says why" "release/next changes no file against main; no release PR is opened or changed." "$out"
+    hasnt "$case: no PR created" "pr create" "$log"
+    hasnt "$case: no PR edited" "pr edit" "$log"
+    hasnt "$case: PR not closed" "pr close" "$log"
+    hasnt "$case: no merge" "pr merge" "$log"
+    hasnt "$case: nothing announced" "would " "$out"
+  done
+done
+
+echo "# release-pr: a changed file opens or updates the release PR"
+am_fixture; fix pr-list '[]'
+# pr-list also answers the lookup of the open release PR: empty means none
+out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+[ "$code" = 0 ] && ok "changed file, no PR: exit 0" || fail "exit $code: $out"
+has "changed file, no PR: creates it" "gh pr create -R o/r --base main --head release/next --title release: next" "$log"
+am_fixture
+out=$(RELEASE_BRANCH=release/next bash "$RELEASE_PR" 2>&1); code=$?; log=$(cat "$GH_LOG")
+[ "$code" = 0 ] && ok "changed file, open PR: exit 0" || fail "exit $code: $out"
+has "changed file, open PR: updates it" "gh pr edit 7" "$log"
+am_fixture; fix pr-list '[]'
+out=$(RELEASE_BRANCH=release/next DRY_RUN=true bash "$RELEASE_PR" 2>&1); log=$(cat "$GH_LOG")
+has "changed file, dry run: would create" "would create PR release/next -> main" "$out"
+hasnt "changed file, dry run: no write" "pr create" "$log"
 
 echo "# create-version-tag: retry of a rejected tag push"
 TAG_SH="$ROOT/versioning/create-version-tag/tag.sh"
