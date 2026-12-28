@@ -52,18 +52,8 @@ runs:
       env:
         TOOLS: ${{ runner.temp }}/workflows-tools
         OUT: ${{ runner.temp }}/workflows-lint
-      run: |
-        set -uo pipefail
-        mkdir -p "$OUT"
-        # Findings are the result, not the exit code (--no-exit-codes). --offline: the baseline must not change when an
-        # advisory appears; the online audits stay in the github-workflow-lint skill.
-        zizmor --offline --no-progress --no-exit-codes --format json . > "$OUT/zizmor.json"
-        zizmor_status=$?
-        # shellcheck is off, as in the actionlint job of ci.yml: its findings depend on the runner image.
-        "$TOOLS/actionlint" -shellcheck= -format '{{json .}}' > "$OUT/actionlint.json"
-        [ "$zizmor_status" -eq 0 ] || { echo "::error::zizmor failed with status $zizmor_status"; exit 1; }
-        [ -s "$OUT/actionlint.json" ] || echo '[]' > "$OUT/actionlint.json"
-        echo "out=$OUT" >> "$GITHUB_OUTPUT"
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/lint.sh"
     - name: Compare with the baseline
       shell: bash
       env:
