@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { actionlintKeys, compare, countKeys, parseBaseline, zizmorKeys } from '../../pr-checks/workflows/workflows.mjs';
 
 const finding = (ident, path) => ({
@@ -44,6 +44,11 @@ test('parseBaseline accepts an object of positive counts only', () => {
 
 // the entry point, as the composite action runs it
 const CHECK = join(import.meta.dirname, '../../pr-checks/workflows/check.mjs');
+function baselineFile(text) {
+  const file = join(mkdtempSync(join(tmpdir(), 'wf-base-')), 'baseline.json');
+  writeFileSync(file, text);
+  return file;
+}
 function run({ zizmor = [], actionlint = [], baseline, init = false }) {
   const dir = mkdtempSync(join(tmpdir(), 'wf-'));
   writeFileSync(join(dir, 'z.json'), JSON.stringify(zizmor));
@@ -81,4 +86,58 @@ test('check: --init writes the baseline from the findings, then the check passes
   const r = run({ zizmor: [finding('artipacked', 'a.yml'), finding('artipacked', 'a.yml')], init: true });
   assert.equal(r.status, 0);
   assert.deepEqual(JSON.parse(readFileSync(r.file, 'utf8')), { 'a.yml:artipacked': 2 });
+});
+
+// the lint step, with stand-ins for the two tools, under the shell options of a GitHub `run:` step
+const LINT = join(import.meta.dirname, '../../pr-checks/workflows/lint.sh');
+const ERROR = { filepath: '.github/workflows/a.yml', kind: 'runner-label', line: 3 };
+function lint({ zizmor = { out: '[]', status: 0 }, actionlint = { out: '[]', status: 0 } } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-lint-'));
+  const stub = (name, { out, status }) => {
+    writeFileSync(join(dir, `${name}.out`), out);
+    writeFileSync(join(dir, name), `#!/bin/sh\ncat "$0.out"\nexit ${status}\n`, { mode: 0o755 });
+  };
+  stub('zizmor', zizmor);
+  stub('actionlint', actionlint);
+  const out = join(dir, 'out');
+  const output = join(dir, 'github-output');
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', LINT], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, TOOLS: dir, OUT: out, GITHUB_OUTPUT: output },
+  });
+  return { ...result, out, output: existsSync(output) ? readFileSync(output, 'utf8') : '' };
+}
+
+test('lint: no findings passes and hands the result directory on', () => {
+  const r = lint();
+  assert.equal(r.status, 0);
+  assert.equal(r.output, `out=${r.out}\n`);
+});
+
+test('lint: an actionlint finding that is not in the baseline reaches the check, which fails and names it', () => {
+  const r = lint({ actionlint: { out: JSON.stringify([ERROR]), status: 1 } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const checked = spawnSync('node', [CHECK, '--zizmor', join(r.out, 'zizmor.json'), '--actionlint', join(r.out, 'actionlint.json'), '--baseline', baselineFile('{}')], { encoding: 'utf8' });
+  assert.equal(checked.status, 1);
+  assert.match(checked.stdout, /a\.yml:actionlint:runner-label: 1 found, baseline 0/);
+});
+
+test('lint: a failing tool ends the step and is named with its status', () => {
+  for (const [tool, status] of [['zizmor', 1], ['zizmor', 3], ['actionlint', 2], ['actionlint', 3]]) {
+    const r = lint({ [tool]: { out: '', status } });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, new RegExp(`::error::${tool} failed with status ${status}`));
+    assert.equal(r.output, '');
+  }
+});
+
+test('lint: actionlint status 1 without any output is a failure, not a clean result', () => {
+  const r = lint({ actionlint: { out: '', status: 1 } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /actionlint failed with status 1/);
+});
+
+test('the step "Lint the workflows" of the action runs lint.sh', () => {
+  const action = readFileSync(join(import.meta.dirname, '../../pr-checks/workflows/action.yml'), 'utf8');
+  assert.match(action, /name: Lint the workflows[\s\S]*run: bash "\$ACTION_PATH\/lint\.sh"/);
 });
