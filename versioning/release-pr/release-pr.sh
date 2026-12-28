@@ -18,11 +18,17 @@ if [ -z "$BASE" ]; then
   BASE=$(gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name)
 fi
 
-cmp=$(gh api "repos/$REPO/compare/$BASE...$BRANCH" --jq '{ahead: .ahead_by, since: .merge_base_commit.commit.committer.date}')
+cmp=$(gh api "repos/$REPO/compare/$BASE...$BRANCH" --jq '{ahead: .ahead_by, since: .merge_base_commit.commit.committer.date, nofile: (.files == [])}')
 ahead=$(printf '%s' "$cmp" | jq -r .ahead)
 since=$(printf '%s' "$cmp" | jq -r .since)
 if [ "$ahead" = 0 ]; then
   echo "$BRANCH has no commits ahead of $BASE; nothing to do."
+  exit 0
+fi
+# commits without a file change (the merge that carries a release tag back) would open an empty release PR (#398);
+# an open one is left as it is
+if [ "$(printf '%s' "$cmp" | jq -r .nofile)" = true ]; then
+  echo "$BRANCH changes no file against $BASE; no release PR is opened or changed."
   exit 0
 fi
 

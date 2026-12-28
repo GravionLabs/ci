@@ -1,6 +1,7 @@
 # Reusable workflow for pushes to a release branch (callers trigger it on push to `release/**`; this file has no triggers of its own).
 # One job, three steps in order:
-# 1. versioning/release-pr keeps the PR release/<x.y> -> default branch open and current. With auto-merge (input
+# 1. versioning/release-pr keeps the PR release/<x.y> -> default branch open and current (not while the branch changes
+#    no file against it). With auto-merge (input
 #    auto-merge, or the variable RELEASE_AUTO_MERGE of the caller's organization or repository set to true) it enables
 #    GitHub auto-merge (merge commit), so the PR merges once its required checks pass; the app token then gets
 #    contents: write. A repository without "Allow auto-merge" gets a warning and the PR waits for a person.
