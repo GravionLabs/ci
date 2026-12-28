@@ -4,7 +4,9 @@ description: >
   it when missing (title "release: <x.y>", "release: next" for release/next), refreshes title and body on every run. The body lists the
   PRs merged into the release branch and a "Closes #n" line per issue they reference. Never closes;
   with auto-merge it enables GitHub auto-merge (merge commit) on the PR, which then merges once its
-  required checks pass (needs "Allow auto-merge" in the repository and a token that may merge). Does nothing for other branches or when the branch is not ahead of the base.
+  required checks pass (needs "Allow auto-merge" in the repository and a token that may merge). Does nothing for other branches,
+  when the branch is not ahead of the base, or while it changes no file against the base: then no PR is opened, and an open one
+  is neither edited nor gets auto-merge.
   Pass a PAT as token: PRs created with the default GITHUB_TOKEN do not trigger pull_request
   workflows, so required checks on the release PR would never run.
   Requires contents: read and pull-requests: write in the calling workflow.
