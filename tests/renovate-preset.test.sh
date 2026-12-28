@@ -44,8 +44,25 @@ eq "release-next: no major in the non-major group" 0 "$(jq -r --arg g "$group" '
 majors='all major dependencies'
 eq "release-next: one group for every major update (#365)" '["major"]' "$(jq -c --arg g "$majors" '[.packageRules[] | select(.groupName == $g)][0].matchUpdateTypes' "$X")"
 eq "release-next: the majors' branch" all-major "$(jq -r --arg g "$majors" '[.packageRules[] | select(.groupName == $g)][0].groupSlug' "$X")"
-eq "release-next: exactly two groups, at most two pull requests" 2 "$(jq -r '[.packageRules[] | select(.groupName != null)] | length' "$X")"
-eq "release-next: the two groups fill the open pull request limit of default.json" "$(jq -r '.prConcurrentLimit' "$P")" "$(jq -r '[.packageRules[] | select(.groupName != null)] | length' "$X")"
+# a minor below 1.0 is breaking, so it joins the majors (#406)
+zero='[.packageRules | to_entries[] | select(.value | has("matchCurrentVersion"))]'
+eq "release-next: one rule for dependencies below 1.0" 1 "$(jq -r "$zero | length" "$X")"
+eq "release-next: below 1.0 only a minor joins the majors, not a patch, pin or digest" '["minor"]' "$(jq -c "$zero[0].value.matchUpdateTypes" "$X")"
+eq "release-next: the rule below 1.0 holds for every package manager" '["description","groupName","groupSlug","matchCurrentVersion","matchUpdateTypes"]' "$(jq -c "$zero[0].value | keys" "$X")"
+eq "release-next: a minor below 1.0 is in the group of the majors" "$majors" "$(jq -r "$zero[0].value.groupName" "$X")"
+eq "release-next: a minor below 1.0 is on the branch of the majors (Renovate adds major- to a major only)" "major-$(jq -r --arg g "$majors" '[.packageRules[] | select(.groupName == $g)][0].groupSlug' "$X")" "$(jq -r "$zero[0].value.groupSlug" "$X")"
+eq "release-next: the rule below 1.0 says why" true "$(jq -r "$zero[0].value.description | test(\"Below 1.0\")" "$X")"
+eq "release-next: the rule below 1.0 comes after the non-major group (the last match wins)" true "$(jq -r --arg g "$group" "$zero[0].key > ([.packageRules | to_entries[] | select(.value.groupName == \$g)][0].key)" "$X")"
+current=$(jq -r "$zero[0].value.matchCurrentVersion" "$X")
+current=${current#/}; current=${current%/}
+for v in 0.10.8 0.5 '^0.5.0' '~0.5' '>=0.5, <0.6' v0.3.1; do
+  eq "release-next: $v is below 1.0" true "$(jq -rn --arg v "$v" --arg re "$current" '$v | test($re)')"
+done
+for v in 1.0.0 10.2.0 '^1.0' v2.0.1 2026.10.0; do
+  eq "release-next: $v is not below 1.0" false "$(jq -rn --arg v "$v" --arg re "$current" '$v | test($re)')"
+done
+eq "release-next: exactly two groups, at most two pull requests" 2 "$(jq -r '[.packageRules[] | .groupName // empty] | unique | length' "$X")"
+eq "release-next: the two groups fill the open pull request limit of default.json" "$(jq -r '.prConcurrentLimit' "$P")" "$(jq -r '[.packageRules[] | .groupName // empty] | unique | length' "$X")"
 eq "release-next: security fixes join the group" "$group" "$(jq -r '.vulnerabilityAlerts.groupName' "$X")"
 eq "release-next: security fixes use the group's branch" all-non-major "$(jq -r '.vulnerabilityAlerts.groupSlug' "$X")"
 eq "release-next: the group's branch" all-non-major "$(jq -r --arg g "$group" '[.packageRules[] | select(.groupName == $g)][0].groupSlug' "$X")"
