@@ -1061,13 +1061,14 @@ Lints the workflows and actions of a repository with `actionlint` (shellcheck of
 
 - **New finding or higher count:** the check fails. Fix it; an entry added to the baseline needs the sign-off of the owner.
 - **Fixed finding that is still in the baseline:** the check fails too; remove it from the baseline in the same change.
+- **A tool that fails** (rather than reporting findings): the step `Lint the workflows` fails and names the tool and its status. Findings are zizmor's exit code 0 (`--no-exit-codes`) and actionlint's 0 or 1.
 - **Missing baseline:** the check fails and says how to create it: run the action once with `init: true` (writes `.github/workflows-baseline.json`) and commit the file (`{}` when the workflows are clean).
 - **Intended findings** (for example the `GravionLabs/ci@v1` self-references of ci) belong in `.github/zizmor.yml` of the repository with a reason, not in the baseline; the file is honored.
 - The tools run in pinned versions (`zizmor-version`, `actionlint-version` with the SHA-256 of the release archive). The job of the repository needs a checkout before the action, with `persist-credentials: false`.
 
 In `pr-checks.yml` the `workflows` check (input `workflows`, **default `false`**: a repository switches it on once it has its baseline; input `workflows-baseline` names another file) is the last part of the job `PR checks`: the action runs only when the pull request changes a file under `.github/` (a step before it reads the file list through the API); otherwise the checkout and the lint are skipped. This is the only part of `pr-checks.yml` that checks out the repository; it runs on `pull_request`, so a fork PR gets a read-only token and no secret.
 
-Tests: `node --test "tests/pr-checks/workflows.test.mjs"` (rules and entry point) and `bash tests/pr-checks-workflow.test.sh` (steps, permissions, checkout).
+Tests: `node --test "tests/pr-checks/workflows.test.mjs"` (rules, entry point and the lint step `lint.sh` with stand-in tools) and `bash tests/pr-checks-workflow.test.sh` (steps, permissions, checkout).
 
 <!-- action-docs:inputs source="pr-checks/workflows/action.yml" -->
 | Name                 | Description                                                                    | Required | Default                                                          |
@@ -2396,7 +2397,7 @@ release back for 7 days (`minimumReleaseAge`, `internalChecksFilter: 'strict'`),
 `GravionLabs/ci`, which stays at `@v1`) and exempts security fixes and own code (`GravionLabs/ci`, the helix packages, `agent-scripts`) from the age. It keeps at most two pull requests open at a time (`prConcurrentLimit`);
 they target the default branch, so a repository without a release branch sets no `baseBranchPatterns`. A repository that
 works on `release/next` also extends `release-next.json` (`github>GravionLabs/ci:release-next`, #326): its pull requests
-target `release/next`, all non-major updates and security fixes come in one pull request, all majors in a second one (#365). pnpm and npm have their own setting for installs
+target `release/next`, all non-major updates and security fixes come in one pull request, all majors in a second one (#365). A minor update of a dependency below 1.0 may break the build and goes with the majors (#406); its patch, pin and digest updates and its security fixes stay in the first. pnpm and npm have their own setting for installs
 (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml`, `min-release-age=7` in `.npmrc`). How a repository adopts it and
 how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age).
 
