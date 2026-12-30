@@ -16,6 +16,12 @@
   },
   "packageRules": [
     {
+      "description": "Angular supports TypeScript 6.0 only (peer range >=6.0 <6.1 of @angular/compiler-cli), so no repository gets a newer one; raise the limit with the Angular update that allows more.",
+      "matchDatasources": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6.1"
+    },
+    {
       "description": "Own code: every caller follows GravionLabs/ci at the major tag @v1, so it gets no digest pin; a new major is proposed at once.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["GravionLabs/ci", "GravionLabs/ci/**"],
