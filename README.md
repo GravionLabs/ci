@@ -2399,7 +2399,7 @@ they target the default branch, so a repository without a release branch sets no
 works on `release/next` also extends `release-next.json` (`github>GravionLabs/ci:release-next`, #326): its pull requests
 target `release/next`, all non-major updates and security fixes come in one pull request, all majors in a second one (#365). A minor update of a dependency below 1.0 may break the build and goes with the majors (#406); its patch, pin and digest updates and its security fixes stay in the first. pnpm and npm have their own setting for installs
 (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml`, `min-release-age=7` in `.npmrc`). How a repository adopts it and
-how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age).
+how a package is exempted: [docs/project-standard.md](docs/project-standard.md#dependency-updates-and-minimum-release-age). It keeps `typescript` below 6.1, the range Angular supports.
 
 ---
 

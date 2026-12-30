@@ -32,6 +32,10 @@ eq "preset: the agent-scripts rule matches nothing but the repository" '["Gravio
 eq "preset: the agent-scripts rule says it is own code" true "$(jq -r "$scripts | .description | test(\"[Oo]wn code\")" "$P")"
 eq "preset: only GravionLabs/ci, the helix packages and agent-scripts are exempt from the age" 3 "$(jq -r '[.packageRules[] | select(has("minimumReleaseAge") and .minimumReleaseAge == null)] | length' "$P")"
 eq "preset: the helix rule says it is own code" true "$(jq -r "$helix | .description | test(\"[Oo]wn code\")" "$P")"
+ts='.packageRules[] | select((.matchPackageNames // []) | index("typescript") != null)'
+eq "preset: typescript stays in the range Angular supports" "<6.1" "$(jq -r "$ts | .allowedVersions" "$P")"
+eq "preset: the typescript rule is for the npm datasource" '["npm"]' "$(jq -c "$ts | .matchDatasources" "$P")"
+eq "preset: the typescript rule matches nothing but typescript" '["typescript"]' "$(jq -c "$ts | .matchPackageNames" "$P")"
 eq "preset: at most two open pull requests" 2 "$(jq -r '.prConcurrentLimit' "$P")"
 eq "preset: no base branch (the default branch)" null "$(jq -r '.baseBranchPatterns' "$P")"
 eq "preset: no schedule, labels or automerge (the repository decides)" 0 "$(jq -r '[.schedule, .labels, .automerge] | map(select(. != null)) | length' "$P")"

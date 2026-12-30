@@ -138,6 +138,8 @@ A release of a dependency that is younger than 7 days reaches neither a lockfile
 
 The preset is [`default.json`](../default.json) of this repository: `minimumReleaseAge: '7 days'`, `internalChecksFilter: 'strict'` (a version that is too young is not proposed at all) and `helpers:pinGitHubActionDigests` (every action outside GravionLabs is a commit SHA with the version as a comment). It sets no schedule, labels, groups or automerge: those stay with the repository.
 
+The preset also keeps `typescript` below 6.1 (`allowedVersions`): Angular supports 6.0 only. Raise the limit with the Angular update that allows more.
+
 Renovate keeps at most two pull requests open at a time (`prConcurrentLimit: 2` in the preset). Which branch they target depends on the repository (owner decisions 2026-11-18, GravionLabs/ci#261, and 2026-12-05, GravionLabs/ci#325):
 
 - **Without a release branch:** against the default branch; the repository sets no `baseBranchPatterns`.
