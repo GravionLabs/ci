@@ -1,6 +1,10 @@
 .worktrees/
 node_modules/
 
+# Skills are installed, not committed
+.agents/skills/
+.claude/skills/
+
 # Loop state of /deliver
 .agents/deliver-loop/
 .agents/deliver-loop.log

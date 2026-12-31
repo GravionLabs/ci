@@ -3,10 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const MODULE = path.resolve(
-  __dirname,
-  '../../.agents/skills/github-project/scripts/NeedsRules.psm1'
-);
+const MODULE = path.resolve(__dirname, '../../project/needs/NeedsRules.psm1');
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
 
 // One pwsh process for all cases: input is a JSON array of blockers, output the JSON array of Test-BlockerUnresolved results

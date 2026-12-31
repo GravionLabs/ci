@@ -92,6 +92,10 @@ jobs:
         shell: bash
         run: bash tests/workflow-run-expressions.test.sh
 
+      - name: README tables are current
+        shell: bash
+        run: python3 scripts/generate_docs.py --check
+
       - name: Self-references are @v<major> of the next release
         shell: bash
         env:

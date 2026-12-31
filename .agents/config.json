@@ -1,7 +1,3 @@
 {
-  "$schema": "https://raw.githubusercontent.com/GravionLabs/skills/main/skills/shared/implementation/schema/config.schema.json",
-  "deliver": {
-    "mergeProtected": true,
-    "requireReady": true
-  }
+  "$schema": "https://raw.githubusercontent.com/GravionLabs/skills/main/skills/shared/implementation/schema/config.schema.json"
 }

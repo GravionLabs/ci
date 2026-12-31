@@ -61,6 +61,7 @@ eq "inputs" 'levels,mode,needs,project-url,required-sections' "$(q '.on.workflow
 eq "project-url default" '' "$(q '.on.workflow_call.inputs["project-url"].default')"
 eq "levels default" 'epic,feature,pbi,task,bug' "$(q '.on.workflow_call.inputs.levels.default')"
 eq "required-sections default" '{}' "$(q '.on.workflow_call.inputs["required-sections"].default')"
+# GH_PAT keeps its name (not kebab-case): it matches the repository secret under `secrets: inherit`
 eq "GH_PAT optional" false "$(q '.on.workflow_call.secrets.GH_PAT.required')"
 eq "needs input is boolean" boolean "$(q '.on.workflow_call.inputs.needs.type')"
 eq "needs default false" false "$(q '.on.workflow_call.inputs.needs.default')"
