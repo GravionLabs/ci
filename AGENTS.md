@@ -4,12 +4,7 @@
 
 ## Commands
 
-| What | Command |
-|---|---|
-| Shell tests | `bash tests/<name>.test.sh` (some need `yq`, `jq`) |
-| Node tests | `node --test "issues/conventions/*.test.mjs"`, `node --test "tests/pr-checks/*.test.mjs"`, `node --test "tests/security/*.test.mjs"` (quote the glob) |
-| Vitest (`tests/project/`, needs pwsh) | `npm ci && npm test` |
-| README tables current | `python3 scripts/generate_docs.py --check` |
+Run the tests in `tests/` for what you changed; the head of each says how. `.github/workflows/ci.yml` runs them all.
 
 ## Repo rules
 
@@ -22,5 +17,5 @@
 
 - Before changing an `action.yml`, a workflow or their inputs, read `docs/agents-md-refs/actions.md`.
 - Before changing a token, secret or the GitHub App wiring of a workflow or action, read `docs/agents-md-refs/ci-token.md`.
-- Before releasing or changing version bumps, tags, breaking changes, `GitVersion.yml` or the Renovate presets, read `docs/agents-md-refs/releasing.md`.
+- Before releasing or changing version bumps, tags, breaking changes, or `GitVersion.yml`, read `docs/agents-md-refs/releasing.md`.
 - Before changing `issues.yml`, `issue-events.yml`, `project-needs.yml`, `issues/`, `project/` or `release-branch.yml`, read `docs/agents-md-refs/issues-workflow.md`.
