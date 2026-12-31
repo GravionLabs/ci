@@ -1,1 +1,4 @@
-.agents/skills/** text eol=lf
+project/needs/*.ps1 text eol=lf
+project/needs/*.psm1 text eol=lf
+project/templates/*.yml text eol=lf
+scripts/Set-ProjectStandard.ps1 text eol=lf

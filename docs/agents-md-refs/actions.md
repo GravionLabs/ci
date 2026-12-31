@@ -14,8 +14,6 @@ Behavior and inputs: the action or workflow file and `README.md`.
 ## Actions
 
 - `dotnet-project` (solution or library) and `test-project` stay separate inputs.
-- .NET steps after the build use `--no-build`.
-- Python actions mirror the dotnet ones and use `uv`.
 - A glob input in a bash `run:` step needs `shopt -s globstar nullglob`.
 
 ## Third-party actions

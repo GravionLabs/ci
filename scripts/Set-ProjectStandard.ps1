@@ -422,7 +422,7 @@ if ($Sync) {
     $needsArgs = @{ Owner = $Owner; Number = $Number }
     if ($DryRun) { $needsArgs.DryRun = $true }
     try {
-      $needsOutput = @(& (Join-Path $PSScriptRoot 'Sync-ProjectNeeds.ps1') @needsArgs *>&1 | ForEach-Object { "$_" })
+      $needsOutput = @(& (Join-Path $PSScriptRoot '../project/needs/Sync-ProjectNeeds.ps1') @needsArgs *>&1 | ForEach-Object { "$_" })
       if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw "exit code $LASTEXITCODE" }
     } catch {
       $needsOutput = @("Warning: Needs sync failed: $($_.Exception.Message)")
