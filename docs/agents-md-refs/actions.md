@@ -9,7 +9,6 @@ Behavior and inputs: the action or workflow file and `README.md`.
 - Infrastructure params do not (`feed-url`, `feed-token`, `api-key`).
 - Credential secrets: `publish-api-key` (not `api-token`).
 - A new action input that callers should reach is also added to and passed through the reusable workflow.
-- After changing action inputs or outputs run `python3 scripts/generate_docs.py`.
 - A new action gets a README section with `<!-- action-docs:inputs source="..." -->` markers.
 
 ## Actions
