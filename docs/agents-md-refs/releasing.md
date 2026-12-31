@@ -1,8 +1,0 @@
-# Releasing ci
-
-- Work goes through PRs into the rolling `release/next` branch (CI checks run on those PRs). Hotfixes are the exception: `fix/<nr>-<slug>` from `main`, merged directly into `main`, then merge `main` back into `release/next`. Patch releases come only from those hotfixes (for example `1.1.1`).
-- `GitVersion.yml` sets only `branches: release: { regex: ^release/next$ }` (no `increment`): the version follows the Conventional Commits, on `release/next` and on `main` alike. `release/next` carries a pre-release version (GitVersion's default label, not configured here).
-- Merging `release/next` into `main` releases the next version: the `release` job of `ci.yml` tags it (`v<x.y.z>`), publishes it and moves the major tag `v<major>` (`versioning/move-major-tag`). Callers use `@v1` (README, "Pinning to a Specific Version"). The ruleset `major tags` lets only the CI app move `v1`, so the release job needs `CI_APP_ID` and `CI_APP_PRIVATE_KEY`.
-- **The bump comes from Conventional Commits** (`ci.yml` runs `determine-version` with `conventional-commits: 'true'`): a `feat:` commit (squashed PR title) makes a minor, `<type>!:` or a `BREAKING CHANGE:` footer a major, everything else a patch. No `+semver: minor` footer is needed; `+semver:` stays as an escape hatch. A plain `--no-ff` merge without these rules is only a patch.
-- **A breaking footer must be the last paragraph of the commit body**: `determine-version` does not match a `BREAKING CHANGE:` mid-body (a squash body with `## Verification` or `Closes` after it).
-- A caller pinned to an exact `@v1.x.y` still gets the nested actions of `@v1`.

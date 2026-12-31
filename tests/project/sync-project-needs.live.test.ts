@@ -8,10 +8,7 @@ import { PwshWorker } from '../helpers/pwsh-worker';
 const itemNr = (c: { args: string[] }) => Number(c.args[3].split('/').pop());
 const restPath = (c: { args: string[] }) =>
   c.args.find((a) => /^(users|orgs|repos)\//.test(a)) ?? '';
-const SCRIPT = path.resolve(
-  __dirname,
-  '../../.agents/skills/github-project/scripts/Sync-ProjectNeeds.ps1',
-);
+const SCRIPT = path.resolve(__dirname, '../../project/needs/Sync-ProjectNeeds.ps1');
 
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
 const hasNode = spawnSync('node', ['-v']).status === 0;
