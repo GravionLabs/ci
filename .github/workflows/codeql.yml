@@ -1,0 +1,85 @@
+# Reusable CodeQL analysis. A caller triggers it on `pull_request: branches: [main]` and `schedule`; of the pull requests
+# only those of a release branch of the repository itself (release/*, partition/release-*) are analyzed, every other event
+# is analyzed in full. The weekly run on main keeps the base of the comparison and applies new queries to old code.
+#
+#   permissions of the caller job: actions: read, contents: read, packages: read, security-events: write
+#
+# Input languages is a JSON list of objects: language, and optionally build-mode (default none; go needs autobuild).
+# With build-mode manual, build-command builds the code; dotnet-version installs the .NET SDK for the entry csharp.
+# A default setup of code scanning in the calling repository must be off: GitHub refuses the upload otherwise.
+name: CodeQL
+
+on:
+  workflow_call:
+    inputs:
+      languages:
+        description: 'JSON list, e.g. [{"language":"actions"},{"language":"go","build-mode":"autobuild"}]'
+        type: string
+        required: true
+      config-file:
+        description: 'Path of a CodeQL configuration file in the calling repository; empty = none'
+        type: string
+        required: false
+        default: ''
+      build-command:
+        description: 'Command that builds the code of a language with build-mode manual'
+        type: string
+        required: false
+        default: ''
+      dotnet-version:
+        description: '.NET SDK for the language csharp; empty = that of the runner'
+        type: string
+        required: false
+        default: ''
+      runner:
+        description: 'Runner label'
+        type: string
+        required: false
+        default: 'ubuntu-latest'
+      timeout-minutes:
+        description: 'Timeout of one language'
+        type: number
+        required: false
+        default: 60
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'partition/release-')))
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        if: matrix.language == 'csharp' && inputs.dotnet-version != ''
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode || 'none' }}
+          config-file: ${{ inputs.config-file }}
+      - name: Build
+        if: matrix.build-mode == 'manual'
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: bash -e -c "$BUILD_COMMAND"
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:${{ matrix.language }}
