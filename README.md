@@ -1447,6 +1447,34 @@ gh attestation verify <asset> --repo <owner>/<repo>
 
 ---
 
+## Reusable Workflow: `codeql.yml`
+
+CodeQL for the release pull request and once a week. Of the pull requests only those of `release/*` and `partition/release-*` of the repository itself are analyzed. It replaces the default setup of code scanning, which has to be off. Without a run on `main` for each push, the base of the comparison is up to a week old.
+
+```yaml
+name: CodeQL
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+permissions: {}
+jobs:
+  codeql:
+    uses: GravionLabs/ci/.github/workflows/codeql.yml@v1
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+      security-events: write
+    with:
+      languages: '[{"language":"actions"},{"language":"javascript-typescript"},{"language":"go","build-mode":"autobuild"}]'
+```
+
+**Inputs:** `languages` (required), `config-file`, `build-command` (for `build-mode: manual`), `dotnet-version`, `runner`, `timeout-minutes`. The checks are named `codeql / Analyze (<language>)`: a ruleset that requires the old names has to be changed. Test: `bash tests/codeql-workflow.test.sh`.
+
+---
+
 ## Node.js Actions
 
 ### `node/setup`
