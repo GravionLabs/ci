@@ -1,6 +1,5 @@
-# Reusable CodeQL analysis. A caller triggers it on `pull_request: branches: [main]` and `schedule`; of the pull requests
-# only those of a release branch of the repository itself (release/*, partition/release-*) are analyzed, every other event
-# is analyzed in full. The weekly run on main keeps the base of the comparison and applies new queries to old code.
+# Reusable CodeQL analysis. A caller triggers it on `pull_request: branches: [main]` and `schedule`; every pull request into main is
+# analyzed, the release pull request as well as a hotfix: a ruleset that asks for the results finds them on each. The weekly run on main keeps the base of the comparison and applies new queries to old code.
 #
 #   permissions of the caller job: actions: read, contents: read, packages: read, security-events: write
 #
@@ -47,10 +46,6 @@ permissions: {}
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-      (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'partition/release-')))
     runs-on: ${{ inputs.runner }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:

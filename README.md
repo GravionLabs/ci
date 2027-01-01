@@ -1449,7 +1449,7 @@ gh attestation verify <asset> --repo <owner>/<repo>
 
 ## Reusable Workflow: `codeql.yml`
 
-CodeQL for the release pull request and once a week. Of the pull requests only those of `release/*` and `partition/release-*` of the repository itself are analyzed. It replaces the default setup of code scanning, which has to be off. Without a run on `main` for each push, the base of the comparison is up to a week old.
+CodeQL on every pull request into `main` (the release pull request and hotfixes) and once a week. It replaces the default setup of code scanning, which has to be off. Without a run on `main` for each push, the base of the comparison is up to a week old.
 
 ```yaml
 name: CodeQL
